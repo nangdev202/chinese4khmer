@@ -64,6 +64,7 @@
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
+  transform-origin: center;
 }
 
 .brand-wordmark {
@@ -76,6 +77,17 @@
   font-weight: 700;
   letter-spacing: -0.07em;
   white-space: nowrap;
+  transition: transform 180ms ease;
+}
+
+.brand:hover .brand-gem,
+.brand:focus-visible .brand-gem {
+  animation: brand-gem-pop 520ms ease-in-out;
+}
+
+.brand:hover .brand-wordmark,
+.brand:focus-visible .brand-wordmark {
+  transform: translateX(2px);
 }
 
 .brand-wordmark span:last-child {
@@ -2007,6 +2019,11 @@ html[lang='km'] .stack-card-label {
 @keyframes drawer-in {
   from { transform: translateX(24px); }
   to { transform: translateX(0); }
+}
+
+@keyframes brand-gem-pop {
+  45% { transform: scale(1.16) rotate(-12deg); }
+  75% { transform: scale(0.96) rotate(7deg); }
 }
 
 @media (max-width: 1020px) {
