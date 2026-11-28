@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2=".95" y2="1"><stop stop-color="#f6af55"/><stop offset=".52" stop-color="#ce613e"/><stop offset="1" stop-color="#502b3a"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="470" cy="173" r="138" fill="#ffc36a" fill-opacity=".12"/>
+  <circle cx="470" cy="173" r="103" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M477 62c-13 57-45 67-28 116 11-27 28-35 36-57 39 48 39 94 9 121-40 36-110 8-105-45 4-36 28-56 34-93 17 20 20 35 18 54 28-28 28-62 36-96Z" fill="#ffda8b" fill-opacity=".87"/>
+  <path d="M0 337 180 250l115 55 187-87 158 74v128H0Z" fill="#381f31" fill-opacity=".47"/>
+  <text x="34" y="286" fill="#fff" font-family="Arial,sans-serif" font-size="74" font-weight="800" letter-spacing="-3">FF</text>
+  <text x="39" y="327" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">DIAMOND DROP</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#ffd084"/>
+</svg>

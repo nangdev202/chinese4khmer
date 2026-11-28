@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#71cbd8"/><stop offset=".48" stop-color="#3785af"/><stop offset="1" stop-color="#273c6b"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="470" cy="172" r="142" fill="#8de5ed" fill-opacity=".1"/>
+  <circle cx="470" cy="172" r="111" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="2"/>
+  <g transform="translate(389 89) skewY(-8)" fill="#effdff">
+    <path d="M0 15 73 4v77H0Z"/><path d="m84 2 83-12v91H84Z"/>
+    <path d="M0 91h73v77l-73-11Z"/><path d="M84 91h83v88l-83-13Z"/>
+  </g>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="800">WINDOWS</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">11 PRO</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#a4edf0"/>
+</svg>

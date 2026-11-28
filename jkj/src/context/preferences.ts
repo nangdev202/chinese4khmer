@@ -1,0 +1,206 @@
+import { createContext, useContext } from 'react'
+
+export type Language = 'en' | 'kh'
+export type Currency = 'USD' | 'KHR'
+
+export const IDR_PER_USD = 16500
+export const KHR_PER_USD = 4100
+
+export const translations = {
+  en: {
+    'nav.catalog': 'Catalog',
+    'nav.how': 'How it works',
+    'nav.cart': 'Cart',
+    'nav.home': 'Home',
+    'nav.faq': 'FAQ',
+    'hero.badge': "Cambodia's AI tools marketplace",
+    'hero.title1': 'Premium AI Access',
+    'hero.title2': 'At Affordable Prices',
+    'hero.description': 'ChatGPT, Claude, Midjourney accounts and dozens more tools.',
+    'hero.payment': 'Pay with QRIS and receive your account within minutes.',
+    'hero.catalog': 'View catalog ↓',
+    'hero.subscribe': 'How to Subscribe',
+    'benefit.price': 'Great Prices',
+    'benefit.tools': 'Premium AI Tools',
+    'benefit.support': '24/7 Support',
+    'benefit.guarantee': 'Quality Guarantee',
+    'catalog.loading': 'Loading catalog...',
+    'catalog.title': 'Featured Products',
+    'catalog.description': 'All accounts are active and ready to use.',
+    'catalog.rate': 'Fixed rate: $1 = IDR 16,500 / KHR 4,100',
+    'catalog.sort': 'Sort by:',
+    'catalog.popular': 'Popular',
+    'catalog.low': 'Lowest Price',
+    'catalog.high': 'Highest Price',
+    'catalog.empty': 'No products found.',
+    'card.save': 'SAVE',
+    'card.sold': 'sold',
+    'card.available': 'Available now',
+    'card.buy': 'Buy now',
+    'card.add': 'Add to cart',
+    'product.chatgpt.desc': 'Expanded access to advanced AI',
+    'product.claude.desc': 'More room for thoughtful work',
+    'product.midjourney.desc': 'Create polished AI visuals',
+    'product.capcut.desc': 'Unlock professional editing tools',
+    'how.title': 'How to Subscribe',
+    'how.description': 'Follow these simple steps to get started with premium AI.',
+    'how.step1': 'Choose a Product',
+    'how.step1.desc': 'Browse our catalog and choose the premium service you need.',
+    'how.step2': 'Make Payment',
+    'how.step2.desc': 'Pay securely with QRIS or another supported method.',
+    'how.step3': 'Confirm Your Order',
+    'how.step3.desc': 'After payment, contact our team to confirm your order.',
+    'how.step4': 'Get Activated',
+    'how.step4.desc': 'Our team will deliver your account as soon as possible.',
+    'faq.title': 'Frequently Asked Questions',
+    'faq.q1': 'Are the accounts legitimate and safe?',
+    'faq.a1': 'We provide account access with a quality guarantee. Contact support if you need help.',
+    'faq.q2': 'How long does delivery take?',
+    'faq.a2': 'Accounts are usually delivered within minutes after payment is confirmed.',
+    'faq.q3': 'What if my account has a problem?',
+    'faq.a3': 'Contact support with your order details and we will help resolve the issue.',
+    'faq.q4': 'Which payment methods are accepted?',
+    'faq.a4': 'We accept QRIS, bank transfers, and digital wallets.',
+    'contact.title': 'Contact',
+    'contact.description': 'Reach us on WhatsApp for help or questions about our products.',
+    'contact.support': 'WhatsApp Support',
+    'contact.address': 'Address',
+    'contact.hours': 'Opening Hours',
+    'contact.email': 'Email',
+    'contact.days': 'Monday - Sunday: 09:00 - 23:00 WIB',
+    'cart.title': 'Shopping Cart',
+    'cart.empty': 'Your Cart Is Empty',
+    'cart.empty.desc': 'No products have been added yet.',
+    'cart.continue': 'Continue Shopping',
+    'cart.total': 'Total',
+    'cart.checkout': 'Checkout Now',
+    'footer.description': 'Premium AI tools marketplace. Quality service and friendly support.',
+    'footer.products': 'Products',
+    'footer.company': 'Company',
+    'footer.legal': 'Legal',
+    'footer.about': 'About',
+    'footer.careers': 'Careers',
+    'footer.terms': 'Terms',
+    'footer.privacy': 'Privacy',
+    'footer.rights': 'All rights reserved.',
+  },
+  kh: {
+    'nav.catalog': 'កាតាឡុក',
+    'nav.how': 'របៀបប្រើប្រាស់',
+    'nav.cart': 'កន្ត្រក',
+    'nav.home': 'ទំព័រដើម',
+    'nav.faq': 'សំណួរញឹកញាប់',
+    'hero.badge': 'ទីផ្សារឧបករណ៍ AI នៅកម្ពុជា',
+    'hero.title1': 'ប្រើប្រាស់ AI ពិសេស',
+    'hero.title2': 'តម្លៃសមរម្យ',
+    'hero.description': 'គណនី ChatGPT, Claude, Midjourney និងឧបករណ៍ជាច្រើនទៀត។',
+    'hero.payment': 'បង់ប្រាក់តាម QRIS និងទទួលបានគណនីក្នុងរយៈពេលប៉ុន្មាននាទី។',
+    'hero.catalog': 'មើលកាតាឡុក ↓',
+    'hero.subscribe': 'របៀបជាវ',
+    'benefit.price': 'តម្លៃល្អ',
+    'benefit.tools': 'ឧបករណ៍ AI ពិសេស',
+    'benefit.support': 'ជំនួយ ២៤/៧',
+    'benefit.guarantee': 'ធានាគុណភាព',
+    'catalog.loading': 'កំពុងផ្ទុកកាតាឡុក...',
+    'catalog.title': 'ផលិតផលពិសេស',
+    'catalog.description': 'គណនីទាំងអស់សកម្ម និងអាចប្រើប្រាស់បានភ្លាមៗ។',
+    'catalog.rate': 'អត្រាប្តូរថេរ៖ $1 = 16,500 IDR / 4,100 ៛',
+    'catalog.sort': 'តម្រៀបតាម៖',
+    'catalog.popular': 'ពេញនិយម',
+    'catalog.low': 'តម្លៃទាបបំផុត',
+    'catalog.high': 'តម្លៃខ្ពស់បំផុត',
+    'catalog.empty': 'រកមិនឃើញផលិតផលទេ។',
+    'card.save': 'បញ្ចុះ',
+    'card.sold': 'បានលក់',
+    'card.available': 'មានទំនិញ',
+    'card.buy': 'ទិញឥឡូវនេះ',
+    'card.add': 'បន្ថែមក្នុងកន្ត្រក',
+    'product.chatgpt.desc': 'ប្រើប្រាស់ AI កម្រិតខ្ពស់បានកាន់តែច្រើន',
+    'product.claude.desc': 'សមត្ថភាពកាន់តែច្រើនសម្រាប់ការងាររបស់អ្នក',
+    'product.midjourney.desc': 'បង្កើតរូបភាព AI ដ៏ស្រស់ស្អាត',
+    'product.capcut.desc': 'ប្រើមុខងារកាត់តវីដេអូកម្រិតខ្ពស់',
+    'how.title': 'របៀបជាវ',
+    'how.description': 'អនុវត្តតាមជំហានងាយៗ ដើម្បីចាប់ផ្តើមប្រើ AI ពិសេស។',
+    'how.step1': 'ជ្រើសរើសផលិតផល',
+    'how.step1.desc': 'មើលកាតាឡុក ហើយជ្រើសរើសសេវាកម្មដែលអ្នកត្រូវការ។',
+    'how.step2': 'ធ្វើការទូទាត់',
+    'how.step2.desc': 'ទូទាត់ដោយសុវត្ថិភាពតាម QRIS ឬវិធីផ្សេងទៀត។',
+    'how.step3': 'បញ្ជាក់ការកម្មង់',
+    'how.step3.desc': 'បន្ទាប់ពីទូទាត់ សូមទាក់ទងក្រុមការងារដើម្បីបញ្ជាក់ការកម្មង់។',
+    'how.step4': 'ទទួលបានគណនី',
+    'how.step4.desc': 'ក្រុមការងារនឹងផ្ញើគណនីជូនអ្នកឱ្យបានឆាប់បំផុត។',
+    'faq.title': 'សំណួរដែលសួរញឹកញាប់',
+    'faq.q1': 'តើគណនីមានសុវត្ថិភាព និងស្របច្បាប់ទេ?',
+    'faq.a1': 'យើងផ្តល់សេវាគណនីជាមួយការធានាគុណភាព។ សូមទាក់ទងជំនួយ ប្រសិនបើត្រូវការជំនួយ។',
+    'faq.q2': 'តើត្រូវរង់ចាំប៉ុន្មាននាទីដើម្បីទទួលបានគណនី?',
+    'faq.a2': 'ជាទូទៅ គណនីត្រូវបានផ្ញើក្នុងរយៈពេលប៉ុន្មាននាទី បន្ទាប់ពីបញ្ជាក់ការទូទាត់។',
+    'faq.q3': 'តើធ្វើដូចម្តេចបើគណនីមានបញ្ហា?',
+    'faq.a3': 'សូមទាក់ទងជំនួយ និងផ្ញើព័ត៌មានការកម្មង់ ដើម្បីឱ្យយើងជួយដោះស្រាយ។',
+    'faq.q4': 'តើអាចបង់ប្រាក់តាមវិធីណាខ្លះ?',
+    'faq.a4': 'យើងទទួល QRIS ការផ្ទេរប្រាក់តាមធនាគារ និងកាបូបឌីជីថល។',
+    'contact.title': 'ទាក់ទងមកយើង',
+    'contact.description': 'ទាក់ទងតាម WhatsApp ដើម្បីស្នើសុំជំនួយ ឬសួរអំពីផលិតផល។',
+    'contact.support': 'ជំនួយតាម WhatsApp',
+    'contact.address': 'អាសយដ្ឋាន',
+    'contact.hours': 'ម៉ោងធ្វើការ',
+    'contact.email': 'អ៊ីមែល',
+    'contact.days': 'ច័ន្ទ - អាទិត្យ៖ ០៩:០០ - ២៣:០០ WIB',
+    'cart.title': 'កន្ត្រកទំនិញ',
+    'cart.empty': 'កន្ត្រកទទេ',
+    'cart.empty.desc': 'មិនទាន់មានផលិតផលក្នុងកន្ត្រកទេ។',
+    'cart.continue': 'បន្តទិញទំនិញ',
+    'cart.total': 'សរុប',
+    'cart.checkout': 'បង់ប្រាក់ឥឡូវនេះ',
+    'footer.description': 'ទីផ្សារឧបករណ៍ AI ពិសេស។ សេវាកម្មមានគុណភាព និងជំនួយរួសរាយរាក់ទាក់។',
+    'footer.products': 'ផលិតផល',
+    'footer.company': 'ក្រុមហ៊ុន',
+    'footer.legal': 'ព័ត៌មានផ្លូវច្បាប់',
+    'footer.about': 'អំពីយើង',
+    'footer.careers': 'ការងារ',
+    'footer.terms': 'លក្ខខណ្ឌប្រើប្រាស់',
+    'footer.privacy': 'ឯកជនភាព',
+    'footer.rights': 'រក្សាសិទ្ធិគ្រប់យ៉ាង។',
+  },
+} as const
+
+type TranslationKey = keyof typeof translations.en
+
+export interface Preferences {
+  language: Language
+  currency: Currency
+  setLanguage: (language: Language) => void
+  setCurrency: (currency: Currency) => void
+  t: (key: TranslationKey) => string
+  formatPrice: (priceInThousandsOfIdr: number) => string
+  formatTotal: (amountInThousandsOfIdr: number) => string
+}
+
+export const PreferencesContext = createContext<Preferences | null>(null)
+
+export const usePreferences = () => {
+  const preferences = useContext(PreferencesContext)
+  if (!preferences) {
+    throw new Error('usePreferences must be used within PreferencesProvider')
+  }
+  return preferences
+}
+
+const productTranslations: Record<string, { en: string; kh: string }> = {
+  'Akun ChatGPT Plus': { en: 'ChatGPT Plus Account', kh: 'គណនី ChatGPT Plus' },
+  'ChatGPT Plus Account': { en: 'ChatGPT Plus Account', kh: 'គណនី ChatGPT Plus' },
+  'Akun Claude Pro': { en: 'Claude Pro Account', kh: 'គណនី Claude Pro' },
+  'Claude Pro Account': { en: 'Claude Pro Account', kh: 'គណនី Claude Pro' },
+  'Akun Midjourney': { en: 'Midjourney Account', kh: 'គណនី Midjourney' },
+  'Midjourney Account': { en: 'Midjourney Account', kh: 'គណនី Midjourney' },
+  'Midjourney Subscription': { en: 'Midjourney Subscription', kh: 'ការជាវ Midjourney' },
+  'Akun CapCut Pro': { en: 'CapCut Pro Account', kh: 'គណនី CapCut Pro' },
+  'CapCut Pro Account': { en: 'CapCut Pro Account', kh: 'គណនី CapCut Pro' },
+  'AI Chat': { en: 'AI Chat', kh: 'ជជែក AI' },
+  'AI Gambar': { en: 'AI Image', kh: 'រូបភាព AI' },
+  'AI Video': { en: 'AI Video', kh: 'វីដេអូ AI' },
+  'Populer': { en: 'Popular', kh: 'ពេញនិយម' },
+  'Baru': { en: 'New', kh: 'ថ្មី' },
+}
+
+export const translateProductText = (text: string, language: Language) =>
+  productTranslations[text]?.[language] ?? text

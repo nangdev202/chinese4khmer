@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f09871"/><stop offset=".51" stop-color="#c85855"/><stop offset="1" stop-color="#71324e"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="467" cy="174" r="139" fill="#fff" fill-opacity=".07"/>
+  <circle cx="467" cy="174" r="105" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="2"/>
+  <path d="m452 84 78 23v135l-78 24-49-33V118Z" fill="#fff" fill-opacity=".9"/>
+  <path d="m452 84 41 38v114l-41 30V84Z" fill="#f4b39b"/>
+  <path d="M423 132h20m-20 18h20m-20 18h20m22-24h25m-25 18h25" stroke="#9e4251" stroke-width="6" stroke-linecap="round"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="51" font-weight="800" letter-spacing="-2">OFFICE</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">EDITION 2024</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#ffd4b5"/>
+</svg>

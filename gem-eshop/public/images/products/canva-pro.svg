@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#84cfb4"/><stop offset=".5" stop-color="#489d9a"/><stop offset="1" stop-color="#455e88"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="467" cy="172" r="142" fill="#fff" fill-opacity=".08"/>
+  <circle cx="467" cy="172" r="108" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="2"/>
+  <path d="M548 171c0 49-36 85-81 85-46 0-81-36-81-84s36-83 83-83c30 0 54 13 68 37l-30 20c-9-13-20-20-37-20-26 0-45 20-45 47 0 28 18 47 43 47 20 0 33-11 39-30h-41v-31h81v12Z" fill="#f7fff7"/>
+  <path d="M423 75c39-19 91-11 117 18" fill="none" stroke="#c3f6da" stroke-width="7" stroke-linecap="round"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="72" font-weight="700">CANVA</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">PRO ACCESS</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#c6f4dd"/>
+</svg>

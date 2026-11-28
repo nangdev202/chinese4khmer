@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#dba47e"/><stop offset=".5" stop-color="#90645b"/><stop offset="1" stop-color="#393745"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="475" cy="141" r="74" fill="#f6cf88" fill-opacity=".82"/>
+  <path d="M0 252h67v-45h38v54h42v-80h36v65h48v-96h43v109h42v-66h39v72h44v-94h44v78h45v-54h42v60h52v-40h40v205H0Z" fill="#41414d"/>
+  <path d="M0 337 181 298l146 34 118-54 195 31v111H0Z" fill="#292b37"/>
+  <path d="M424 113h6m20 0h6m-20 20h6m20 0h6" stroke="#fff2c4" stroke-width="4" stroke-linecap="round"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="68" font-weight="900" letter-spacing="-4">GTA V</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".8" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">DIGITAL GAME</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#f2cd88"/>
+</svg>

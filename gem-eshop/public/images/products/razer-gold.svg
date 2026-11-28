@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#b3d45a"/><stop offset=".47" stop-color="#658c3c"/><stop offset="1" stop-color="#253c36"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="470" cy="174" r="144" fill="#dafa81" fill-opacity=".08"/>
+  <circle cx="470" cy="174" r="111" fill="none" stroke="#e9ffb5" stroke-opacity=".4" stroke-width="2"/>
+  <circle cx="470" cy="174" r="85" fill="none" stroke="#e9ffb5" stroke-opacity=".24" stroke-width="2"/>
+  <path d="M511 119c-13-20-55-26-78-11-35 23-26 70 14 73 31 2 44-27 68-15 22 12 7 46-18 54-28 9-51-1-63-13" fill="none" stroke="#e7ffad" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="423" cy="119" r="7" fill="#f3ffdb"/><circle cx="515" cy="220" r="7" fill="#f3ffdb"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="57" font-weight="800" letter-spacing="-2">RAZER</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".8" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">GOLD CARD</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#d8f48c"/>
+</svg>

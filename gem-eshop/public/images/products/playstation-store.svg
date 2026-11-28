@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#858bd4"/><stop offset=".5" stop-color="#515eaa"/><stop offset="1" stop-color="#293965"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="470" cy="174" r="142" fill="#fff" fill-opacity=".07"/>
+  <circle cx="470" cy="174" r="108" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M409 149c-9-12 0-30 17-34 25-6 69-6 94 0 17 4 26 22 17 34l-14 18c-6 8-16 10-25 5l-16-9h-18l-16 9c-9 5-19 3-25-5Z" fill="#f0f1ff"/>
+  <path d="M437 127v31m-15-15h30" stroke="#5664aa" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="515" cy="124" r="5" fill="#6a78c7"/><circle cx="530" cy="139" r="5" fill="#6a78c7"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="57" font-weight="800" letter-spacing="-2">PLAY</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">STORE CARD</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#d6dbff"/>
+</svg>

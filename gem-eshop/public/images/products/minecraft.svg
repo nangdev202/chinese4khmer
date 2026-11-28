@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#afc77f"/><stop offset=".5" stop-color="#698558"/><stop offset="1" stop-color="#35483f"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="472" cy="166" r="140" fill="#f0d384" fill-opacity=".09"/>
+  <path d="M368 244V143l89-49 90 49v101l-90 51Z" fill="#87a768"/>
+  <path d="m368 143 89 51 90-51-90-49Z" fill="#b9cf83"/>
+  <path d="M457 194v101l90-51V143Z" fill="#587b57"/>
+  <path d="m387 232 24 13v-34l-24-13Zm56 31 26 15v-38l-26-15Zm58-48 24-14v33l-24 14Z" fill="#344b44" opacity=".8"/>
+  <path d="M0 331 157 270l102 34 111-53v169H0Z" fill="#273c37" fill-opacity=".55"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="53" font-weight="800" letter-spacing="-2">MINECRAFT</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".8" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">DIGITAL GAME KEY</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#d5e49c"/>
+</svg>

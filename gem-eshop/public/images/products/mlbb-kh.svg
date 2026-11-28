@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#7776b9"/><stop offset="1" stop-color="#28243f"/></linearGradient>
+    <radialGradient id="orb"><stop stop-color="#f8d888"/><stop offset="1" stop-color="#e3915e"/></radialGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="488" cy="96" r="152" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>
+  <circle cx="488" cy="96" r="119" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+  <path d="M0 337 188 193l123 88 164-162 165 119v182H0Z" fill="#171c34" fill-opacity=".52"/>
+  <circle cx="468" cy="184" r="63" fill="url(#orb)" opacity=".94"/>
+  <path d="m440 185 28-37 28 37-28 37Z" fill="#fff4d8"/>
+  <path d="m150 112 8 18 18 8-18 8-8 18-8-18-18-8 18-8Z" fill="#fff" fill-opacity=".8"/>
+  <text x="34" y="286" fill="#fff" font-family="Arial,sans-serif" font-size="75" font-weight="800" letter-spacing="-5">ML</text>
+  <text x="39" y="327" fill="#fff" fill-opacity=".7" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">DIAMOND TOP-UP</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#d9ef8b"/>
+</svg>

@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Kantumruy Pro", "Segoe UI", sans-serif;
+  font-size: 18px;
+  color: #242323;
+  background: #fbfaf8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+
+  --ink: #242323;
+  --muted: #77746f;
+  --line: #e9e7e2;
+  --paper: #fbfaf8;
+  --lime: #d3f26c;
+  --text-micro: 0.6875rem;
+  --text-label: 0.75rem;
+  --text-body: 0.875rem;
+  --text-prose: 1rem;
+  --text-lead: 1.125rem;
+  --text-figure: 1.375rem;
+  --text-section: 1.75rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 360px;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 360px;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  color: #242323;
+  background: #d3f26c;
+}

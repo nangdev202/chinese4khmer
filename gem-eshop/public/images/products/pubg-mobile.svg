@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#d7bb7f"/><stop offset=".5" stop-color="#927257"/><stop offset="1" stop-color="#444246"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <path d="M0 293 144 232l116 39 173-104 207 92v161H0Z" fill="#292b32" fill-opacity=".45"/>
+  <circle cx="475" cy="177" r="116" fill="none" stroke="#f6e2ae" stroke-opacity=".72" stroke-width="2"/>
+  <circle cx="475" cy="177" r="84" fill="none" stroke="#f6e2ae" stroke-opacity=".42" stroke-width="2"/>
+  <circle cx="475" cy="177" r="52" fill="#e8c889" fill-opacity=".32"/>
+  <path d="M475 42v38m0 194v38m-135-135h38m194 0h38m-231-96 27 27m138 138 27 27m0-192-27 27m-138 138-27 27" stroke="#fff4d3" stroke-opacity=".66" stroke-width="3"/>
+  <text x="35" y="280" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="800" letter-spacing="1">PUBG</text>
+  <text x="39" y="325" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">MOBILE UC</text>
+  <rect x="39" y="351" width="92" height="4" rx="2" fill="#f3d48f"/>
+</svg>

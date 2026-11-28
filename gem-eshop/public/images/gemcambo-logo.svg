@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 72">
+  <defs>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#e3f78e"/>
+      <stop offset=".55" stop-color="#b9dd61"/>
+      <stop offset="1" stop-color="#83a638"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f8ffd9"/>
+      <stop offset="1" stop-color="#c5e777"/>
+    </linearGradient>
+  </defs>
+  <path d="m8 20 12-15h36l13 15-30 47Z" fill="url(#gem)"/>
+  <path d="M8 20h61L36 67Z" fill="url(#facet)" fill-opacity=".72"/>
+  <path d="m20 5-12 15h18l8-15Zm36 0 13 15H49L42 5Z" fill="#fff" fill-opacity=".55"/>
+  <path d="m26 20 10 47 10-47-10-15Z" fill="#fff" fill-opacity=".25"/>
+  <text x="84" y="49" fill="#242923" font-family="Google Sans,sans-serif" font-size="38" font-weight="700" letter-spacing="-2">GEM</text>
+  <text x="168" y="48" fill="#758b3e" font-family="Google Sans,sans-serif" font-size="27" font-weight="600" letter-spacing="-1">Cambo</text>
+  <path d="m286 14 4 9 9 4-9 4-4 9-4-9-9-4 9-4Z" fill="#b9dd61"/>
+</svg>
