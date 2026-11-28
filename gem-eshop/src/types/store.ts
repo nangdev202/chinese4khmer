@@ -31,3 +31,18 @@ export type CartItem = {
   product: Product
   playerId?: string
 }
+
+export type StoreCustomer = {
+  name: string
+  email: string
+}
+
+export type StoreOrder = {
+  id: string
+  createdAt: string
+  name: string
+  email: string
+  itemCount: number
+  total: number
+  status: 'Awaiting payment'
+}

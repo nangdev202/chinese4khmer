@@ -2,6 +2,7 @@ import { CircleHelp } from 'lucide-react'
 import type { Category } from '../types/store'
 import { BrandLogo } from './BrandLogo'
 import { useLanguage } from '../useLanguage'
+import { Link } from 'react-router-dom'
 
 type StoreFooterProps = {
   onCategorySelect: (category: Category) => void
@@ -29,6 +30,7 @@ export function StoreFooter({ onCategorySelect }: StoreFooterProps) {
           <a href="#how-it-works">{t('howItWorks')}</a>
           <a href="#how-it-works">{t('paymentHelp')}</a>
           <a href="mailto:hello@gemcambo.com">{t('contactSupport')}</a>
+          <Link to="/orders">{t('orderHistory')}</Link>
           <a href="#how-it-works">{t('faqs')} <CircleHelp size={13} /></a>
         </div>
         <div className="footer-payment">

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { CartDrawer } from '../components/CartDrawer'
 import { ProductDialog } from '../components/ProductDialog'
 import { StoreFooter } from '../components/StoreFooter'
@@ -15,12 +17,17 @@ import type { CartItem, Category, Product } from '../types/store'
 import { useLanguage } from '../useLanguage'
 import '../App.css'
 
-export function StorefrontPage() {
+type StorefrontPageProps = {
+  cart: CartItem[]
+  setCart: Dispatch<SetStateAction<CartItem[]>>
+}
+
+export function StorefrontPage({ cart, setCart }: StorefrontPageProps) {
   const { t, categoryLabel, productName } = useLanguage()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<Category | 'All'>('All')
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const [cart, setCart] = useState<CartItem[]>([])
   const [cartOpen, setCartOpen] = useState(false)
   const [playerId, setPlayerId] = useState('')
   const [toast, setToast] = useState('')
@@ -83,7 +90,7 @@ export function StorefrontPage() {
         cartCount={cart.length}
         onCartOpen={() => setCartOpen(true)}
         onCategorySelect={showProducts}
-        onLogin={() => showToast(t('signInComingSoon'))}
+        onLogin={() => navigate('/login')}
         onSearch={handleSearch}
         query={query}
       />
@@ -123,7 +130,10 @@ export function StorefrontPage() {
             setCartOpen(false)
             showProducts('All')
           }}
-          onCheckout={() => showToast(t('checkoutComingSoon'))}
+          onCheckout={() => {
+            setCartOpen(false)
+            navigate('/checkout')
+          }}
           onClose={() => setCartOpen(false)}
           onRemove={removeFromCart}
         />
