@@ -4,6 +4,11 @@ import { formatPrice } from '../utils/formatPrice'
 import { ProductArt } from './ProductArt'
 import { useLanguage } from '../useLanguage'
 
+type ProductCardProps = {
+  product: Product
+  onSelect: (product: Product) => void
+}
+
 type ProductBadgeColor = 'popular' | 'new' | 'trending' | 'discount' | 'default'
 
 function getBadgeColor(product: Product): ProductBadgeColor {
@@ -36,7 +41,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
         {product.badge && (
           <span className="product-badge {badgeColor}">
             <BadgeIcon size={12} className="badge-icon" />
-            {productBadge ? t(productBadge) : t(`badge${badgeColor}`)}
+            {productBadge(product.badge)}
           </span>
         )}
         <span className="product-quick">
@@ -47,9 +52,11 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
         <span className="product-category">{categoryLabel(product.category)}</span>
         <span className="product-name">{productName(product)}</span>
         <span className="product-price">
-          {product.priceLabel?.startsWith('From ')
-            ? t('from', { price: product.priceLabel.slice(5) })
-            : product.priceLabel ?? formatPrice(product.price)}
+          {product.priceLabel === 'Free'
+            ? t('free')
+            : product.priceLabel?.startsWith('From ')
+              ? t('from', { price: product.priceLabel.slice(5) })
+              : product.priceLabel ?? formatPrice(product.price)}
         </span>
       </div>
     </button>

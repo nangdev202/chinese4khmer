@@ -118,7 +118,7 @@ export function StoreHeader({
             <button type="button" onClick={() => selectCategory('Games')}>{t('navGames')}</button>
             <button type="button" onClick={() => selectCategory('Gift cards')}>{t('navGiftCards')}</button>
             <button type="button" onClick={() => selectCategory('Software')}>{t('navSoftware')}</button>
-            <button type="button" onClick={() => selectCategory('eBook')}>{t('nav eBook')}</button>
+            <button type="button" onClick={() => selectCategory('eBook')}>{t('navEbook')}</button>
             <button
               className="mobile-nav-account"
               onClick={() => {

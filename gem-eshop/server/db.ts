@@ -94,6 +94,7 @@ export async function ensureSchema() {
       image VARCHAR(255) NOT NULL,
       symbol VARCHAR(32) NOT NULL,
       detail TEXT NOT NULL,
+      sourceUrl VARCHAR(2048) NULL,
       isActive BOOLEAN NOT NULL DEFAULT TRUE,
       createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -101,6 +102,7 @@ export async function ensureSchema() {
       CONSTRAINT fk_products_category FOREIGN KEY (categoryId) REFERENCES categories(id)
     ) ENGINE=InnoDB
   `)
+  await ensureColumn(connection, 'products', 'sourceUrl', 'VARCHAR(2048) NULL')
 
   const categories = [...new Set(catalogProducts.map((product) => product.category))]
   for (const name of categories) {
@@ -113,12 +115,13 @@ export async function ensureSchema() {
   for (const product of catalogProducts) {
     await connection.query<ResultSetHeader>(
       `INSERT INTO products
-       (id, categoryId, name, price, priceLabel, badge, art, image, symbol, detail)
-       SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM categories WHERE name = ?
+       (id, categoryId, name, price, priceLabel, badge, art, image, symbol, detail, sourceUrl)
+       SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM categories WHERE name = ?
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
          price = VALUES(price),
-         priceLabel = VALUES(priceLabel)`,
+         priceLabel = VALUES(priceLabel),
+         sourceUrl = VALUES(sourceUrl)`,
       [
         product.id,
         product.name,
@@ -129,6 +132,7 @@ export async function ensureSchema() {
         product.image,
         product.symbol,
         product.detail,
+        product.sourceUrl ?? null,
         product.category,
       ],
     )

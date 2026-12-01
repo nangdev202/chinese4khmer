@@ -15,6 +15,9 @@ export const orderService = {
     const items = await Promise.all(requestedItems.map(async (item) => {
       const product = await catalogService.get(item.productId)
       if (!product) throw new HttpError(400, `Unknown product: ${item.productId}`)
+      if (product.sourceUrl) {
+        throw new HttpError(400, `${product.name} is a source listing and cannot be purchased here`)
+      }
       const option = product.options?.find(({ id }) => id === item.optionId)
       if (product.options?.length && !option) {
         throw new HttpError(400, `Choose a valid option for ${product.name}`)

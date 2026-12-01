@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#b99b6a"/>
+      <stop offset="1" stop-color="#493b56"/>
+    </linearGradient>
+    <linearGradient id="page" x2="1" y2="1">
+      <stop stop-color="#fffdf3"/>
+      <stop offset="1" stop-color="#e6dcc3"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#background)"/>
+  <circle cx="505" cy="94" r="151" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
+  <circle cx="505" cy="94" r="112" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>
+  <path d="M0 335 173 240l108 53 130-124 229 147v104H0Z" fill="#211e2c" fill-opacity=".4"/>
+  <path d="M350 123c-42-20-80-17-114-2v169c36-15 75-16 114 4 39-20 78-19 114-4V121c-34-15-72-18-114 2Z" fill="url(#page)" stroke="#d4c7a6" stroke-width="4"/>
+  <path d="M350 126v166M257 155c24-7 48-5 72 4m-72 19c24-7 48-5 72 4m112-27c-24-7-48-5-72 4m72 15c-24-7-48-5-72 4" fill="none" stroke="#b09a70" stroke-linecap="round" stroke-width="6"/>
+  <path d="m160 112 9 21 21 9-21 9-9 21-9-21-21-9 21-9Z" fill="#fff" fill-opacity=".8"/>
+  <text x="43" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="57" font-weight="800" letter-spacing="-2">EBOOKS</text>
+  <text x="48" y="318" fill="#fff" fill-opacity=".78" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="4">FREE READING</text>
+  <rect x="48" y="344" width="94" height="4" rx="2" fill="#ead6a1"/>
+</svg>

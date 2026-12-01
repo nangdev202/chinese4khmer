@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ArrowRight, CircleHelp, ClipboardList, Heart, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AccountPageFrame } from '../components/AccountPageFrame'
+import { PageLoading } from '../components/PageLoading'
 import type { Product, StoreCustomer, StoreOrder } from '../types/store'
 import { useLanguage } from '../useLanguage'
 import { apiRequest } from '../utils/api'
@@ -115,7 +116,7 @@ export function ProfilePage({ onCustomerUpdated }: ProfilePageProps) {
               {activityError ? (
                 <p className="form-error" role="alert">{activityError}</p>
               ) : activityLoading ? (
-                <p role="status">{t('loading')}</p>
+                <PageLoading inline />
               ) : activity ? (
                 <div className="profile-activity-grid">
                   <article><span>{t('ordersTotalCount')}</span><strong>{activity.orderCount}</strong></article>
@@ -163,7 +164,7 @@ export function ProfilePage({ onCustomerUpdated }: ProfilePageProps) {
         ) : error ? (
           <p className="form-error" role="alert">{error}</p>
         ) : (
-          <p>{t('loading')}</p>
+          <PageLoading inline />
         )}
       </section>
     </AccountPageFrame>

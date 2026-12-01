@@ -18,7 +18,6 @@ import type { CartItem, Category, Product } from '../types/store'
 import type { StoreCustomer } from '../shared/types'
 import { useLanguage } from '../useLanguage'
 import { apiRequest } from '../utils/api'
-import '../App.css'
 
 type StorefrontPageProps = {
   cart: CartItem[]

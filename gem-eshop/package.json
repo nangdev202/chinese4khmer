@@ -27,6 +27,7 @@
     "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.82.0",
+    "motion": "^14.14.0",
     "mysql2": "^3.26.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

@@ -1,9 +1,10 @@
 import { Search, X } from 'lucide-react'
 import type { Category, Product } from '../../types/store'
+import { PageLoading } from '../PageLoading'
 import { ProductCard } from '../ProductCard'
 import { useLanguage } from '../../useLanguage'
 
-const filters: Array<Category | 'All'> = ['All', 'Top-up', 'Software', 'Games', 'Gift cards']
+const filters: Array<Category | 'All'> = ['All', 'Top-up', 'Software', 'Games', 'Gift cards', 'eBook']
 
 type ProductCatalogueProps = {
   products: Product[]
@@ -16,6 +17,12 @@ type ProductCatalogueProps = {
   isLoading: boolean
   hasError: boolean
   onRetry: () => void
+  // Reordering state for animated list reordering
+  isReordering?: boolean
+  reorderProduct?: (productId: string, newIndex: number) => void
+  moveProductFrom?: string
+  // Filter by popular products
+  filterByPopular?: boolean
 }
 
 export function ProductCatalogue({
@@ -29,8 +36,23 @@ export function ProductCatalogue({
   isLoading,
   hasError,
   onRetry,
+  isReordering = false,
+  reorderProduct,
+  moveProductFrom,
+  filterByPopular = false,
 }: ProductCatalogueProps) {
   const { t, categoryLabel } = useLanguage()
+
+  // Filter products by category and popularity
+  let filteredProducts = products.filter((product) => {
+    if (activeCategory !== 'All' && product.category !== activeCategory) return false
+    return true
+  })
+
+  // Filter by popular products if requested
+  if (filterByPopular) {
+    filteredProducts = filteredProducts.filter((product) => product.badge === 'Popular')
+  }
   return (
     <section className="catalogue-section page-width" id="catalogue">
       <div className="section-heading catalogue-heading">
@@ -38,7 +60,7 @@ export function ProductCatalogue({
           <span className="eyebrow section-eyebrow">{t('digitalGoodies')}</span>
           <h2>{t('catalogueHeading')}<span className="heading-period">.</span></h2>
         </div>
-        <span className="catalogue-count">{products.length} {t('products')}</span>
+        <span className="catalogue-count">{filteredProducts.length} {t('products')}</span>
       </div>
       <div className="catalogue-filters" aria-label={t('filterProducts')}>
         {filters.map((category) => (
@@ -58,7 +80,7 @@ export function ProductCatalogue({
         )}
       </div>
       {isLoading ? (
-        <p role="status">{t('loading')}</p>
+        <PageLoading inline />
       ) : hasError ? (
         <div className="empty-results" role="alert">
           <h3>{t('catalogUnavailable')}</h3>
@@ -66,9 +88,9 @@ export function ProductCatalogue({
             {t('retry')}
           </button>
         </div>
-      ) : products.length ? (
+      ) : filteredProducts.length ? (
         <div className="catalogue-grid">
-          {products.map((product) => (
+          {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} onSelect={onProductSelect} />
           ))}
         </div>

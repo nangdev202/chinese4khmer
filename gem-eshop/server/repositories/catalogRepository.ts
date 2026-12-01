@@ -2,18 +2,23 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../db.js'
 import type { CatalogProduct } from '../../shared/catalog.js'
 
-type CatalogRow = RowDataPacket & Omit<CatalogProduct, 'badge'> & {
+type CatalogRow = RowDataPacket & Omit<CatalogProduct, 'badge' | 'sourceUrl'> & {
   badge: string | null
+  sourceUrl: string | null
 }
 
 function toCatalogProduct(row: CatalogRow): CatalogProduct {
-  const { badge, ...product } = row
-  return badge !== null ? { ...product, badge } : product
+  const { badge, sourceUrl, ...product } = row
+  return {
+    ...product,
+    ...(badge !== null ? { badge } : {}),
+    ...(sourceUrl !== null ? { sourceUrl } : {}),
+  }
 }
 
 const productSelect = `
   SELECT p.id, p.name, c.name AS category, p.price, p.priceLabel, p.badge,
-         p.art, p.image, p.symbol, p.detail
+         p.art, p.image, p.symbol, p.detail, p.sourceUrl
   FROM products p
   JOIN categories c ON c.id = p.categoryId
   WHERE p.isActive = TRUE

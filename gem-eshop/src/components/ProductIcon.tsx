@@ -25,6 +25,7 @@ import Youtube from '@thesvg/react/youtube'
 import type { SvgIconProps } from '@thesvg/react'
 import type { ComponentType } from 'react'
 import {
+  BookOpen as LucideBookOpen,
   Blocks as LucideBlocks,
   Flame as LucideFlame,
   Gamepad2 as LucideGamepad2,
@@ -76,6 +77,7 @@ const productIcons: Record<ProductArtId, ProductIconDefinition> = {
   'art-youtube': { brand: Youtube, color: '#ff0033' },
   'art-game-key': { icon: LucideGamepad2, color: '#d9ac5c' },
   'art-netflix': { brand: Netflix, color: '#e50914' },
+  'art-ebook': { icon: LucideBookOpen, color: '#72553b' },
   'art-topup': { icon: LucideSmartphone, color: '#647a38' },
 }
 

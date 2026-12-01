@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountPageFrame } from './components/AccountPageFrame'
+import { PageLoading } from './components/PageLoading'
 import { LanguageProvider } from './i18n'
 import type { CartItem, StoreCustomer, StoreOrder } from './types/store'
 import { useLanguage } from './useLanguage'
 import { apiRequest } from './utils/api'
+import './App.css'
 
 const AdminPage = lazy(() => import('./pages/AdminPage').then(({ AdminPage }) => ({ default: AdminPage })))
 const AuthPage = lazy(() => import('./pages/AuthPage').then(({ AuthPage }) => ({ default: AuthPage })))
@@ -135,15 +137,6 @@ function AppRoutes() {
         <Route element={<NotFoundPage />} path="*" />
       </Routes>
     </Suspense>
-  )
-}
-
-function PageLoading() {
-  const { t } = useLanguage()
-  return (
-    <AccountPageFrame>
-      <p className="page-width" role="status">{t('loading')}</p>
-    </AccountPageFrame>
   )
 }
 

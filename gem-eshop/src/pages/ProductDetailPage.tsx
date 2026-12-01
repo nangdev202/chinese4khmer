@@ -1,12 +1,11 @@
-import { Info } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Heart, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Heart, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AccountPageFrame } from '../components/AccountPageFrame'
 import { CartDrawer } from '../components/CartDrawer'
+import { PageLoading } from '../components/PageLoading'
 import { ProductArt } from '../components/ProductArt'
 import type { CartItem, Product } from '../types/store'
-import type { StoreCustomer } from '../shared/types'
 import { useLanguage } from '../useLanguage'
 import { apiRequest } from '../utils/api'
 import { formatPrice } from '../utils/formatPrice'
@@ -103,7 +102,7 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
   const canAddToCart = !product?.options?.length || Boolean(selectedOption)
 
   if (!product && !error) {
-    return <AccountPageFrame><p className="page-width">{t('loading')}</p></AccountPageFrame>
+    return <PageLoading />
   }
 
   return (
@@ -111,9 +110,11 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
       <section className="product-detail-page page-width">
         <div className="product-detail-toolbar">
           <Link className="checkout-back-link" to="/"><ArrowLeft size={15} /> {t('backToStore')}</Link>
-          <button className="button button-light product-detail-cart-button" onClick={() => setCartOpen(true)} type="button">
-            <ShoppingBag size={16} /> {t('cart')} ({cartItems.length})
-          </button>
+          {!product?.sourceUrl && (
+            <button className="button button-light product-detail-cart-button" onClick={() => setCartOpen(true)} type="button">
+              <ShoppingBag size={16} /> {t('cart')} ({cartItems.length})
+            </button>
+          )}
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {product && (
@@ -124,8 +125,14 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
               <h1>{productName(product)}</h1>
               <p>{productDetail(product)}</p>
               <div className="product-detail-summary">
-                <span><Check size={15} />{t('topupDeliveryNote')}</span>
-                <span><ShieldCheck size={15} />{t('secureCheckoutKhqr')}</span>
+                {product.sourceUrl ? (
+                  <span><Check size={15} />{t('ebookSourceNote')}</span>
+                ) : (
+                  <>
+                    <span><Check size={15} />{t('topupDeliveryNote')}</span>
+                    <span><ShieldCheck size={15} />{t('secureCheckoutKhqr')}</span>
+                  </>
+                )}
               </div>
               {optionGroups.length > 0 && (
                 <section className="product-option-groups" aria-labelledby="product-options-title">
@@ -184,18 +191,24 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
                 </section>
               )}
               <div className="product-detail-price-row">
-                <span>{selectedOption?.name ?? t('startingAt')}</span>
-                <strong>{formatPrice(selectedOption?.price ?? product.price)}</strong>
+                <span>{product.sourceUrl ? t('freeListing') : selectedOption?.name ?? t('startingAt')}</span>
+                <strong>{product.sourceUrl ? t('free') : formatPrice(selectedOption?.price ?? product.price)}</strong>
               </div>
               <div className="product-detail-actions">
-                <button
-                  className="button button-dark"
-                  disabled={!canAddToCart}
-                  onClick={addProductToCart}
-                  type="button"
-                >
-                  {t('addToCart')} <ShoppingBag size={16} />
-                </button>
+                {product.sourceUrl ? (
+                  <a className="button button-dark" href={product.sourceUrl} rel="noopener noreferrer" target="_blank">
+                    {t('openEbookSource')} <ExternalLink size={16} />
+                  </a>
+                ) : (
+                  <button
+                    className="button button-dark"
+                    disabled={!canAddToCart}
+                    onClick={addProductToCart}
+                    type="button"
+                  >
+                    {t('addToCart')} <ShoppingBag size={16} />
+                  </button>
+                )}
                 <button className="button button-light" onClick={() => void addToWishlist()} type="button">
                   {t('addToWishlist')} <Heart size={16} />
                 </button>

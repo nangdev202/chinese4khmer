@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { catalogService } from '../services/catalogService.js'
 
 const querySchema = z.object({
-  category: z.enum(['Top-up', 'Software', 'Games', 'Gift cards']).optional(),
+  category: z.enum(['Top-up', 'Software', 'Games', 'Gift cards', 'eBook']).optional(),
   q: z.string().trim().max(100).optional(),
 })
 

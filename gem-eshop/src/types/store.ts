@@ -1,4 +1,4 @@
-export type Category = 'Top-up' | 'Software' | 'Games' | 'Gift cards'
+export type Category = 'Top-up' | 'Software' | 'Games' | 'Gift cards' | 'eBook'
 
 export type ProductArtId =
   | 'art-ml'
@@ -32,6 +32,7 @@ export type ProductArtId =
   | 'art-youtube'
   | 'art-game-key'
   | 'art-netflix'
+  | 'art-ebook'
   | 'art-topup'
 
 export type Product = {
@@ -45,6 +46,7 @@ export type Product = {
   image: string
   symbol: string
   detail: string
+  sourceUrl?: string
   options?: ProductOption[]
 }
 

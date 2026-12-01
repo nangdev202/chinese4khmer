@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Heart, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AccountPageFrame } from '../components/AccountPageFrame'
+import { PageLoading } from '../components/PageLoading'
 import { ProductArt } from '../components/ProductArt'
 import type { Product } from '../types/store'
 import { useLanguage } from '../useLanguage'
@@ -46,7 +47,7 @@ export function WishlistPage() {
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {loading ? (
-          <p>{t('loading')}</p>
+          <PageLoading inline />
         ) : products.length ? (
           <div className="catalogue-grid">
             {products.map((product) => (

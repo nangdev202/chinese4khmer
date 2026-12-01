@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ShieldCheck, ShoppingBag, X } from 'lucide-react'
+import { ExternalLink, ShieldCheck, ShoppingBag, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../types/store'
 import { groupProductOptions, optionGroupTranslationKeys } from '../utils/productOptions'
@@ -65,6 +65,7 @@ export function ProductDialog({
             {t('productDetailsTitle')}
           </Link>
           <p>{productDetail(product)}</p>
+          {product.sourceUrl && <p className="dialog-delivery-note">{t('ebookSourceNote')}</p>}
           {product.category === 'Top-up' && !hasPackages && (
             <label className="player-id-field">
               {t('playerId')} <span>{t('requiredForDelivery')}</span>
@@ -106,24 +107,34 @@ export function ProductDialog({
             <p className="dialog-delivery-note">{t('deliveryDetailsAtCheckout')}</p>
           )}
           <div className="dialog-price-row">
-            <span>{selectedOption?.name ?? t('startingAt')}</span>
+            <span>{product.sourceUrl ? t('freeListing') : selectedOption?.name ?? t('startingAt')}</span>
             <strong>
-              {selectedOption
+              {product.sourceUrl
+                ? t('free')
+                : selectedOption
                 ? formatPrice(selectedOption.price)
                 : product.priceLabel?.startsWith('From ')
                   ? t('from', { price: product.priceLabel.slice(5) })
                   : product.priceLabel ?? formatPrice(product.price)}
             </strong>
           </div>
-          <button
-            className="button button-dark dialog-add"
-            disabled={hasPackages ? !selectedOption : product.category === 'Top-up' && !playerId.trim()}
-            onClick={addProductToCart}
-            type="button"
-          >
-            {t('addToCart')} <ShoppingBag size={17} />
-          </button>
-          <span className="dialog-secure"><ShieldCheck size={14} /> {t('secureCheckoutKhqr')}</span>
+          {product.sourceUrl ? (
+            <a className="button button-dark dialog-add" href={product.sourceUrl} rel="noopener noreferrer" target="_blank">
+              {t('openEbookSource')} <ExternalLink size={17} />
+            </a>
+          ) : (
+            <>
+              <button
+                className="button button-dark dialog-add"
+                disabled={hasPackages ? !selectedOption : product.category === 'Top-up' && !playerId.trim()}
+                onClick={addProductToCart}
+                type="button"
+              >
+                {t('addToCart')} <ShoppingBag size={17} />
+              </button>
+              <span className="dialog-secure"><ShieldCheck size={14} /> {t('secureCheckoutKhqr')}</span>
+            </>
+          )}
         </div>
       </section>
     </div>

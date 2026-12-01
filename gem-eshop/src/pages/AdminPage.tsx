@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { StoreOrder } from '../types/store'
 import { AccountPageFrame } from '../components/AccountPageFrame'
+import { PageLoading } from '../components/PageLoading'
 import { useLanguage } from '../useLanguage'
 import { apiRequest } from '../utils/api'
 import { formatPrice } from '../utils/formatPrice'
@@ -69,7 +70,7 @@ export function AdminPage() {
               </label>
             </article>
           ))}
-          {!orders.length && loading && <p>{t('loading')}</p>}
+          {!orders.length && loading && <PageLoading inline />}
         </div>
       </section>
     </AccountPageFrame>
