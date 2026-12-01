@@ -16,6 +16,7 @@ export default defineConfig({
       '@thesvg/react/microsoft-office',
       '@thesvg/react/microsoft-windows',
       '@thesvg/react/mihoyo',
+      '@thesvg/react/netflix',
       '@thesvg/react/nintendo',
       '@thesvg/react/playstation',
       '@thesvg/react/pubg',
@@ -28,6 +29,7 @@ export default defineConfig({
       '@thesvg/react/telegram',
       '@thesvg/react/valorant',
       '@thesvg/react/xbox',
+      '@thesvg/react/youtube',
     ],
   },
   server: {

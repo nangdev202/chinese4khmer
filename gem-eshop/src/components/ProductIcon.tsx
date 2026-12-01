@@ -20,11 +20,14 @@ import Supercell from '@thesvg/react/supercell'
 import Telegram from '@thesvg/react/telegram'
 import Valorant from '@thesvg/react/valorant'
 import Xbox from '@thesvg/react/xbox'
+import Netflix from '@thesvg/react/netflix'
+import Youtube from '@thesvg/react/youtube'
 import type { SvgIconProps } from '@thesvg/react'
 import type { ComponentType } from 'react'
 import {
   Blocks as LucideBlocks,
   Flame as LucideFlame,
+  Gamepad2 as LucideGamepad2,
   Smartphone as LucideSmartphone,
   Sprout as LucideSprout,
   Swords as LucideSwords,
@@ -70,6 +73,9 @@ const productIcons: Record<ProductArtId, ProductIconDefinition> = {
   'art-terraria': { icon: LucideSprout, color: '#70a95b' },
   'art-xbox': { brand: Xbox, color: '#107c10' },
   'art-nintendo': { brand: Nintendo, color: '#e60012' },
+  'art-youtube': { brand: Youtube, color: '#ff0033' },
+  'art-game-key': { icon: LucideGamepad2, color: '#d9ac5c' },
+  'art-netflix': { brand: Netflix, color: '#e50914' },
   'art-topup': { icon: LucideSmartphone, color: '#647a38' },
 }
 

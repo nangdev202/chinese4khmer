@@ -29,6 +29,9 @@ export type ProductArtId =
   | 'art-terraria'
   | 'art-xbox'
   | 'art-nintendo'
+  | 'art-youtube'
+  | 'art-game-key'
+  | 'art-netflix'
   | 'art-topup'
 
 export type Product = {

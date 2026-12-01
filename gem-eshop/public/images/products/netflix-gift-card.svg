@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#353137"/>
+      <stop offset=".55" stop-color="#171719"/>
+      <stop offset="1" stop-color="#4f111a"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ef253b"/>
+      <stop offset="1" stop-color="#9f1024"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#screen)"/>
+  <circle cx="509" cy="123" r="135" fill="none" stroke="#e50914" stroke-opacity=".22" stroke-width="2"/>
+  <circle cx="509" cy="123" r="99" fill="none" stroke="#e50914" stroke-opacity=".18" stroke-width="2"/>
+  <rect x="390" y="96" width="130" height="194" rx="17" fill="url(#card)" transform="rotate(10 455 193)"/>
+  <path d="m425 126 36 7v127l-36-7Zm44 8 36 7v127l-36-7Z" fill="#fff" fill-opacity=".92" transform="rotate(10 455 193)"/>
+  <text x="48" y="264" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="800" letter-spacing="2">NETFLIX</text>
+  <text x="50" y="312" fill="#f1b5b9" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="6">GIFT CARD</text>
+  <text x="52" y="352" fill="#fff" fill-opacity=".72" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="4">US REGION</text>
+</svg>

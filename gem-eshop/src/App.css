@@ -1171,6 +1171,18 @@ html[lang='km'] .stack-card-label {
   background: linear-gradient(145deg, #c39372 0%, #85594e 49%, #4c424b 100%);
 }
 
+.art-youtube {
+  background: linear-gradient(145deg, #ff625a 0%, #d71936 52%, #671b31 100%);
+}
+
+.art-game-key {
+  background: linear-gradient(145deg, #efb56f 0%, #a85440 49%, #412b43 100%);
+}
+
+.art-netflix {
+  background: linear-gradient(145deg, #34343a 0%, #171719 53%, #54121b 100%);
+}
+
 .product-badge {
   position: absolute;
   top: 15px;
