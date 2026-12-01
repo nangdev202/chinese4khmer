@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#294b67"/><stop offset="1" stop-color="#161f36"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <path d="m436 75 58 54 74 7-51 54-12 75-58-42-73 15 31-68-31-68Z" fill="#d7bb78" fill-opacity=".17" stroke="#d7bb78" stroke-opacity=".5" stroke-width="3"/>
+  <path d="M398 245 540 94M418 254 561 105" stroke="#fff" stroke-opacity=".13" stroke-width="8"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="55" font-weight="800" letter-spacing="-2">WILD RIFT</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".75" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">WILD CORES</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#d7bb78"/>
+</svg>

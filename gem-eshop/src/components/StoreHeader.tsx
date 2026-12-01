@@ -1,22 +1,33 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
+  ChevronDown,
+  CircleHelp,
+  ClipboardList,
+  Heart,
+  LogOut,
   Menu,
   Search,
+  Settings,
   ShoppingBag,
   Sparkles,
+  UserRound,
   X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { BrandLogo } from './BrandLogo'
-import type { Category } from '../types/store'
+import type { Category, StoreCustomer } from '../types/store'
 import { useLanguage } from '../useLanguage'
+import { ApiRequestError } from '../utils/api'
 
 type StoreHeaderProps = {
   cartCount: number
   query: string
   onCategorySelect: (category: Category | 'All') => void
   onCartOpen: () => void
+  customer: StoreCustomer | null
   onLogin: () => void
+  onLogout: () => Promise<void>
   onSearch: (query: string) => void
 }
 
@@ -25,11 +36,60 @@ export function StoreHeader({
   query,
   onCategorySelect,
   onCartOpen,
+  customer,
   onLogin,
+  onLogout,
   onSearch,
 }: StoreHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [logoutPending, setLogoutPending] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const accountMenuRef = useRef<HTMLDivElement>(null)
   const { language, setLanguage, t } = useLanguage()
+
+  async function handleLogout() {
+    if (logoutPending) return
+    setLogoutPending(true)
+    setLogoutError('')
+    try {
+      await onLogout()
+      setAccountMenuOpen(false)
+      setMenuOpen(false)
+    } catch (error) {
+      setLogoutError(
+        error instanceof ApiRequestError && [0, 502, 503].includes(error.status)
+          ? t('apiUnavailable')
+          : t('logoutFailed'),
+      )
+    } finally {
+      setLogoutPending(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!accountMenuOpen) return
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false)
+      }
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false)
+        accountMenuRef.current?.querySelector('button')?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountMenuOpen])
 
   function selectCategory(category: Category) {
     onCategorySelect(category)
@@ -66,8 +126,29 @@ export function StoreHeader({
               }}
               type="button"
             >
-              {t('signIn')}
+              {customer ? (
+                <span>{customer.name}</span>
+              ) : (
+                <span>{t('signIn')}</span>
+              )}
             </button>
+            {customer && (
+              <div className="mobile-nav-account-links">
+                <Link className="mobile-nav-account-link" to="/profile">{t('accountSettings')}</Link>
+                <Link className="mobile-nav-account-link" to="/orders">{t('orderHistory')}</Link>
+                <Link className="mobile-nav-account-link" to="/wishlist">{t('wishlistTitle')}</Link>
+                <Link className="mobile-nav-account-link" to="/help">{t('accountInfo')}</Link>
+                {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
+                <button
+                  className="mobile-nav-account-link"
+                  disabled={logoutPending}
+                  onClick={() => void handleLogout()}
+                  type="button"
+                >
+                  {logoutPending ? t('signingOut') : t('signOut')}
+                </button>
+              </div>
+            )}
           </nav>
           <label className="search-box">
             <Search size={17} />
@@ -89,7 +170,6 @@ export function StoreHeader({
             >
               {language === 'en' ? 'KH' : 'EN'}
             </button>
-            <button className="login-button" type="button" onClick={onLogin}>{t('signIn')}</button>
             <button
               aria-label={t('openCart', { count: cartCount })}
               className="cart-button"
@@ -100,6 +180,69 @@ export function StoreHeader({
               <span>{t('cart')}</span>
               <b>{cartCount}</b>
             </button>
+            <div className="header-account" ref={accountMenuRef}>
+              <button
+                aria-controls={customer ? 'header-account-menu' : undefined}
+                aria-expanded={customer ? accountMenuOpen : undefined}
+                aria-label={customer ? `${t('accountMenuLabel')}: ${customer.name}` : t('signIn')}
+                className={`login-button ${customer ? 'login-button-authenticated' : ''}`}
+                type="button"
+                onClick={() => {
+                  if (customer) setAccountMenuOpen((open) => !open)
+                  else onLogin()
+                }}
+              >
+                {customer ? (
+                  <>
+                    <span className="header-account-avatar" aria-hidden="true">
+                      <UserRound size={15} />
+                    </span>
+                    <span className="header-account-name">{customer.name}</span>
+                    <ChevronDown className="header-account-chevron" size={14} aria-hidden="true" />
+                  </>
+                ) : (
+                  t('signIn')
+                )}
+              </button>
+              {customer && accountMenuOpen && (
+                <nav
+                  aria-label={t('accountMenuLabel')}
+                  className="header-account-menu"
+                  id="header-account-menu"
+                >
+                  <div className="header-account-menu-heading">
+                    <span>{t('signedInAs')}</span>
+                    <strong>{customer.name}</strong>
+                  </div>
+                  <Link className="header-account-menu-item" onClick={() => setAccountMenuOpen(false)} to="/profile">
+                    <Settings size={16} aria-hidden="true" />
+                    <span>{t('accountSettings')}</span>
+                  </Link>
+                  <Link className="header-account-menu-item" onClick={() => setAccountMenuOpen(false)} to="/orders">
+                    <ClipboardList size={16} aria-hidden="true" />
+                    <span>{t('orderHistory')}</span>
+                  </Link>
+                  <Link className="header-account-menu-item" onClick={() => setAccountMenuOpen(false)} to="/wishlist">
+                    <Heart size={16} aria-hidden="true" />
+                    <span>{t('wishlistTitle')}</span>
+                  </Link>
+                  <Link className="header-account-menu-item" onClick={() => setAccountMenuOpen(false)} to="/help">
+                    <CircleHelp size={16} aria-hidden="true" />
+                    <span>{t('accountInfo')}</span>
+                  </Link>
+                  {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
+                  <button
+                    className="header-account-menu-item header-account-menu-action"
+                    disabled={logoutPending}
+                    onClick={() => void handleLogout()}
+                    type="button"
+                  >
+                    <LogOut size={16} aria-hidden="true" />
+                    <span>{logoutPending ? t('signingOut') : t('signOut')}</span>
+                  </button>
+                </nav>
+              )}
+            </div>
           </div>
         </div>
       </header>

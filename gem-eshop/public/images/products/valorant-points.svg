@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#e85a64"/><stop offset=".52" stop-color="#76343f"/><stop offset="1" stop-color="#241f2b"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <path d="m444 66 138 107-106 13-84 119-32-82Z" fill="#ffb5ad" fill-opacity=".18"/>
+  <path d="m472 81 56 85-52 8-53 77-18-48Z" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="3"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="59" font-weight="900" letter-spacing="1">VALORANT</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".75" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">POINTS TOP-UP</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#ff9ca0"/>
+</svg>

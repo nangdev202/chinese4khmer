@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#1b8c5a"/><stop offset="1" stop-color="#133c35"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="486" cy="155" r="136" fill="#0b2825" fill-opacity=".42"/>
+  <path d="M414 129c57-18 113-12 159 14M423 161c45-13 91-8 131 13M431 192c34-9 68-5 99 10" fill="none" stroke="#9bf0b3" stroke-linecap="round" stroke-width="10" opacity=".8"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="58" font-weight="800" letter-spacing="-2">SPOTIFY</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">PREMIUM</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#9bf0b3"/>
+</svg>

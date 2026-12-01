@@ -13,6 +13,23 @@ export type ProductArtId =
   | 'art-playstation'
   | 'art-minecraft'
   | 'art-gta'
+  | 'art-roblox'
+  | 'art-genshin'
+  | 'art-valorant'
+  | 'art-spotify'
+  | 'art-discord'
+  | 'art-steam'
+  | 'art-google-play'
+  | 'art-stardew'
+  | 'art-aov'
+  | 'art-wildrift'
+  | 'art-clash'
+  | 'art-apple-music'
+  | 'art-creative-cloud'
+  | 'art-terraria'
+  | 'art-xbox'
+  | 'art-nintendo'
+  | 'art-topup'
 
 export type Product = {
   id: string
@@ -25,16 +42,28 @@ export type Product = {
   image: string
   symbol: string
   detail: string
+  options?: ProductOption[]
+}
+
+export type ProductOption = {
+  id: string
+  name: string
+  group: string
+  price: number
 }
 
 export type CartItem = {
   product: Product
   playerId?: string
+  optionId?: string
+  optionName?: string
 }
 
 export type StoreCustomer = {
+  id: string
   name: string
   email: string
+  isAdmin: boolean
 }
 
 export type StoreOrder = {
@@ -44,5 +73,8 @@ export type StoreOrder = {
   email: string
   itemCount: number
   total: number
-  status: 'Awaiting payment'
+  status: 'Awaiting payment' | 'Paid' | 'Failed'
+  paymentQr?: string
+  paymentReference?: string
+  paymentError?: string
 }

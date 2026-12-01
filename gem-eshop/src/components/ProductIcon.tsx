@@ -1,21 +1,37 @@
 import {
-  Blocks,
-  Files,
-  Flame,
-  Palette,
-  PanelsTopLeft,
-  Swords,
+  AdobeCreativeCloud,
+  AppleMusic,
+  Canva,
+  Discord,
+  GeminiGoogle,
+  GooglePlay,
+  LeagueOfLegends,
+  MicrosoftOffice,
+  MicrosoftWindows,
+  Mihoyo,
+  Nintendo,
+  Playstation,
+  Pubg,
+  Razer,
+  Roblox,
+  RockstarGames,
+  Spotify,
+  Steam,
+  Supercell,
+  Telegram,
+  Valorant,
+  Xbox,
+  type SvgIconProps,
+} from '@thesvg/react'
+import type { ComponentType } from 'react'
+import {
+  Blocks as LucideBlocks,
+  Flame as LucideFlame,
+  Smartphone as LucideSmartphone,
+  Sprout as LucideSprout,
+  Swords as LucideSwords,
   type LucideIcon,
 } from 'lucide-react'
-import {
-  siGooglegemini,
-  siPlaystation,
-  siPubg,
-  siRazer,
-  siRockstargames,
-  siTelegram,
-  type SimpleIcon,
-} from 'simple-icons'
 import type { Product, ProductArtId } from '../types/store'
 
 type ProductIconProps = {
@@ -24,41 +40,55 @@ type ProductIconProps = {
 }
 
 type ProductIconDefinition =
-  | { brand: SimpleIcon; icon?: never; color: string }
+  | { brand: ComponentType<SvgIconProps>; icon?: never; color: string }
   | { brand?: never; icon: LucideIcon; color: string }
 
 const productIcons: Record<ProductArtId, ProductIconDefinition> = {
-  'art-ml': { icon: Swords, color: '#6b5cb5' },
-  'art-fire': { icon: Flame, color: '#e76d2f' },
-  'art-pubg': { brand: siPubg, color: '#f2aa00' },
-  'art-telegram': { brand: siTelegram, color: '#26a5e4' },
-  'art-google': { brand: siGooglegemini, color: '#8e75b2' },
-  'art-windows': { icon: PanelsTopLeft, color: '#1672c4' },
-  'art-office': { icon: Files, color: '#d83b36' },
-  'art-canva': { icon: Palette, color: '#168f98' },
-  'art-razer': { brand: siRazer, color: '#44d62c' },
-  'art-playstation': { brand: siPlaystation, color: '#003791' },
-  'art-minecraft': { icon: Blocks, color: '#527b3d' },
-  'art-gta': { brand: siRockstargames, color: '#111111' },
+  'art-ml': { icon: LucideSwords, color: '#6b5cb5' },
+  'art-fire': { icon: LucideFlame, color: '#e76d2f' },
+  'art-pubg': { brand: Pubg, color: '#f2aa00' },
+  'art-telegram': { brand: Telegram, color: '#26a5e4' },
+  'art-google': { brand: GeminiGoogle, color: '#8e75b2' },
+  'art-windows': { brand: MicrosoftWindows, color: '#1672c4' },
+  'art-office': { brand: MicrosoftOffice, color: '#d83b36' },
+  'art-canva': { brand: Canva, color: '#168f98' },
+  'art-razer': { brand: Razer, color: '#44d62c' },
+  'art-playstation': { brand: Playstation, color: '#003791' },
+  'art-minecraft': { icon: LucideBlocks, color: '#527b3d' },
+  'art-gta': { brand: RockstarGames, color: '#111111' },
+  'art-roblox': { brand: Roblox, color: '#e2231a' },
+  'art-genshin': { brand: Mihoyo, color: '#d6bc8e' },
+  'art-valorant': { brand: Valorant, color: '#ff4655' },
+  'art-spotify': { brand: Spotify, color: '#1ed760' },
+  'art-discord': { brand: Discord, color: '#5865f2' },
+  'art-steam': { brand: Steam, color: '#171a21' },
+  'art-google-play': { brand: GooglePlay, color: '#34a853' },
+  'art-stardew': { icon: LucideSprout, color: '#72a64a' },
+  'art-aov': { icon: LucideSwords, color: '#d9ac5c' },
+  'art-wildrift': { brand: LeagueOfLegends, color: '#c89b3c' },
+  'art-clash': { brand: Supercell, color: '#de9a4f' },
+  'art-apple-music': { brand: AppleMusic, color: '#fa243c' },
+  'art-creative-cloud': { brand: AdobeCreativeCloud, color: '#ed4d3d' },
+  'art-terraria': { icon: LucideSprout, color: '#70a95b' },
+  'art-xbox': { brand: Xbox, color: '#107c10' },
+  'art-nintendo': { brand: Nintendo, color: '#e60012' },
+  'art-topup': { icon: LucideSmartphone, color: '#647a38' },
 }
 
 export function ProductIcon({ product, compact = false }: ProductIconProps) {
   const definition = productIcons[product.art]
-  const brand = 'brand' in definition ? definition.brand : undefined
+  const Brand = 'brand' in definition ? definition.brand : undefined
   const Icon = 'icon' in definition ? definition.icon : undefined
   const { color } = definition
-  const brandColor = brand ? `#${brand.hex}` : color
 
   return (
     <span
       aria-hidden="true"
       className={`product-icon-tile ${compact ? 'product-icon-compact' : ''}`}
-      style={{ color: brandColor }}
+      style={{ color }}
     >
-      {brand ? (
-        <svg focusable="false" viewBox="0 0 24 24">
-          <path d={brand.path} fill="currentColor" />
-        </svg>
+      {Brand ? (
+        <Brand aria-hidden="true" focusable="false" />
       ) : Icon ? (
         <Icon aria-hidden="true" focusable="false" strokeWidth={1.8} />
       ) : null}

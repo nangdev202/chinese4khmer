@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#78b8cf"/><stop offset=".58" stop-color="#72a35f"/><stop offset="1" stop-color="#315543"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="485" cy="107" r="52" fill="#ffe59a" fill-opacity=".82"/>
+  <path d="M0 235 108 166l96 66 101-96 109 88 83-73 143 94v175H0Z" fill="#3c6853" fill-opacity=".78"/>
+  <path d="M0 301c92-38 174-31 255 3 107 45 235 43 385-7v123H0Z" fill="#26473d" fill-opacity=".84"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="65" font-weight="800" letter-spacing="-3">TERRARIA</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".8" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">DIGITAL GAME KEY</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#b9df98"/>
+</svg>

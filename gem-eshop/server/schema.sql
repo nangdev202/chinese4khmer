@@ -1,0 +1,122 @@
+-- GEMCambo E-commerce Database Schema
+-- MySQL. The application creates and seeds these tables through npm run migrate.
+
+CREATE DATABASE IF NOT EXISTS `gem_eshop` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `gem_eshop`;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL UNIQUE,
+  passwordHash VARCHAR(255) NULL,
+  telegramId VARCHAR(64) NULL UNIQUE,
+  isAdmin BOOLEAN NOT NULL DEFAULT FALSE,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS categories (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(50) NOT NULL UNIQUE,
+  slug VARCHAR(50) NOT NULL UNIQUE,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS products (
+  id VARCHAR(100) PRIMARY KEY,
+  categoryId INT NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  price DECIMAL(10, 2) NOT NULL,
+  priceLabel VARCHAR(100) NOT NULL,
+  badge VARCHAR(100) NULL,
+  art VARCHAR(100) NOT NULL,
+  image VARCHAR(255) NOT NULL,
+  symbol VARCHAR(32) NOT NULL,
+  detail TEXT NOT NULL,
+  isActive BOOLEAN NOT NULL DEFAULT TRUE,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_products_category_active (categoryId, isActive),
+  CONSTRAINT fk_products_category FOREIGN KEY (categoryId) REFERENCES categories(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  userId INT NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  itemCount INT NOT NULL DEFAULT 0,
+  total DECIMAL(10, 2) NOT NULL DEFAULT 0,
+  status VARCHAR(50) NOT NULL DEFAULT 'Awaiting payment',
+  paymentReference VARCHAR(255) NULL,
+  paymentQr TEXT NULL,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_orders_user_created (userId, createdAt),
+  KEY idx_orders_created (createdAt),
+  CONSTRAINT fk_orders_user FOREIGN KEY (userId) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  orderId INT NOT NULL,
+  productId VARCHAR(100) NOT NULL,
+  productName VARCHAR(255) NOT NULL,
+  unitPrice DECIMAL(10, 2) NOT NULL,
+  playerId VARCHAR(100) NULL,
+  KEY idx_order_items_order (orderId),
+  CONSTRAINT fk_order_items_order FOREIGN KEY (orderId) REFERENCES orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payment_transactions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  orderId INT NOT NULL,
+  provider VARCHAR(50) NOT NULL,
+  amount DECIMAL(10, 2) NOT NULL,
+  currency CHAR(3) NOT NULL,
+  reference VARCHAR(255) NULL,
+  qrPayload TEXT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_payment_transactions_order (orderId, createdAt),
+  KEY idx_payment_transactions_status (status),
+  CONSTRAINT fk_payment_transactions_order FOREIGN KEY (orderId) REFERENCES orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS digital_deliveries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  orderItemId INT NOT NULL UNIQUE,
+  status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+  deliveryData TEXT NULL,
+  deliveredAt TIMESTAMP NULL,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_digital_deliveries_order_item FOREIGN KEY (orderItemId) REFERENCES order_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS wishlist_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  userId INT NOT NULL,
+  productId VARCHAR(100) NOT NULL,
+  productName VARCHAR(255) NOT NULL,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY idx_user_product (userId, productId),
+  KEY idx_wishlist_user_created (userId, createdAt),
+  CONSTRAINT fk_wishlist_user FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  userId INT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  subject VARCHAR(150) NOT NULL,
+  message TEXT NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'Open',
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_support_tickets_status_created (status, createdAt),
+  KEY idx_support_tickets_user (userId),
+  CONSTRAINT fk_support_tickets_user FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;

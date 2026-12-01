@@ -15,6 +15,10 @@ export function OrderHistoryPage({ orders, customer }: OrderHistoryPageProps) {
   const [searchParams] = useSearchParams()
   const createdOrderId = searchParams.get('created')
   const createdOrder = orders.find((order) => order.id === createdOrderId)
+  const pendingOrderCount = orders.filter((order) => order.status === 'Awaiting payment').length
+  const paidOrderTotal = orders
+    .filter((order) => order.status === 'Paid')
+    .reduce((total, order) => total + order.total, 0)
 
   return (
     <AccountPageFrame>
@@ -38,36 +42,69 @@ export function OrderHistoryPage({ orders, customer }: OrderHistoryPageProps) {
             </span>
           </div>
         )}
+        {orders.length > 0 && (
+          <section className="orders-summary" aria-label={t('orderSummary')}>
+            <article><span>{t('ordersTotalCount')}</span><strong>{orders.length}</strong></article>
+            <article><span>{t('ordersAwaitingCount')}</span><strong>{pendingOrderCount}</strong></article>
+            <article><span>{t('ordersPaidTotal')}</span><strong>{formatPrice(paidOrderTotal)}</strong></article>
+          </section>
+        )}
         {orders.length ? (
           <div className="order-list">
-            {orders.map((order) => (
-              <article className="order-card" key={order.id}>
-                <div className="order-card-top">
-                  <div>
-                    <span className="order-number-label">{t('orderNumber')}</span>
-                    <b>{order.id}</b>
+            {orders.map((order) => {
+              const statusLabel = order.status === 'Paid'
+                ? t('statusPaid')
+                : order.status === 'Failed'
+                  ? t('statusFailed')
+                  : t('statusPending')
+              const statusClass = order.status === 'Paid'
+                ? 'order-status-paid'
+                : order.status === 'Failed'
+                  ? 'order-status-failed'
+                  : 'order-status-pending'
+
+              return (
+                <article className="order-card" key={order.id}>
+                  <div className="order-card-top">
+                    <div>
+                      <span className="order-number-label">{t('orderNumber')}</span>
+                      <b>{order.id}</b>
+                    </div>
+                    <span
+                      aria-label={`${t('orderStatus')}: ${statusLabel}`}
+                      className={`order-status ${statusClass}`}
+                    >
+                      {statusLabel}
+                    </span>
                   </div>
-                  <span
-                    aria-label={`${t('orderStatus')}: ${t('awaitingPayment')}`}
-                    className="order-status"
-                  >
-                    {t('awaitingPayment')}
-                  </span>
-                </div>
-                <div className="order-card-details">
-                  <span><small>{t('fullName')}</small><b>{order.name}</b></span>
-                  <span><small>{t('orderDate')}</small><b>
-                    {new Intl.DateTimeFormat(language === 'km' ? 'km-KH' : 'en-US', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(order.createdAt))}
-                  </b></span>
-                  <span><small>{t('orderItems')}</small><b>{order.itemCount}</b></span>
-                  <span><small>{t('orderTotal')}</small><b>{formatPrice(order.total)}</b></span>
-                </div>
-                <p className="order-demo-note">{t('demoPaymentNotice')}</p>
-              </article>
-            ))}
+                  <div className="order-card-details">
+                    <span><small>{t('fullName')}</small><b>{order.name}</b></span>
+                    <span><small>{t('email')}</small><b>{order.email}</b></span>
+                    <span><small>{t('orderDate')}</small><b>
+                      {new Intl.DateTimeFormat(language === 'km' ? 'km-KH' : 'en-US', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      }).format(new Date(order.createdAt))}
+                    </b></span>
+                    <span><small>{t('orderItems')}</small><b>{order.itemCount}</b></span>
+                    <span><small>{t('orderTotal')}</small><b>{formatPrice(order.total)}</b></span>
+                  </div>
+                  {order.paymentError ? (
+                    <p className="order-demo-note form-error" role="alert">
+                      {t('paymentUnavailable')}
+                    </p>
+                  ) : order.paymentQr ? (
+                    <p className="order-demo-note">
+                      Bakong reference: {order.paymentReference ?? order.id}
+                      <br />
+                      <code>{order.paymentQr}</code>
+                    </p>
+                  ) : (
+                    <p className="order-demo-note">{t('demoPaymentNotice')}</p>
+                  )}
+                </article>
+              )
+            })}
           </div>
         ) : (
           <div className="account-card utility-empty">

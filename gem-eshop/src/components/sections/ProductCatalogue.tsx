@@ -13,6 +13,9 @@ type ProductCatalogueProps = {
   onProductSelect: (product: Product) => void
   onClearQuery: () => void
   onResetFilters: () => void
+  isLoading: boolean
+  hasError: boolean
+  onRetry: () => void
 }
 
 export function ProductCatalogue({
@@ -23,6 +26,9 @@ export function ProductCatalogue({
   onProductSelect,
   onClearQuery,
   onResetFilters,
+  isLoading,
+  hasError,
+  onRetry,
 }: ProductCatalogueProps) {
   const { t, categoryLabel } = useLanguage()
   return (
@@ -51,7 +57,16 @@ export function ProductCatalogue({
           </button>
         )}
       </div>
-      {products.length ? (
+      {isLoading ? (
+        <p role="status">{t('loading')}</p>
+      ) : hasError ? (
+        <div className="empty-results" role="alert">
+          <h3>{t('catalogUnavailable')}</h3>
+          <button className="button button-dark" onClick={onRetry} type="button">
+            {t('retry')}
+          </button>
+        </div>
+      ) : products.length ? (
         <div className="catalogue-grid">
           {products.map((product) => (
             <ProductCard key={product.id} product={product} onSelect={onProductSelect} />

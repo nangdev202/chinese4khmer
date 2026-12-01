@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#81b5ce"/><stop offset=".57" stop-color="#75a178"/><stop offset="1" stop-color="#345b47"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="493" cy="112" r="54" fill="#f7db8f" fill-opacity=".8"/>
+  <path d="M0 245 126 163l103 71 111-100 120 102 87-76 93 72v188H0Z" fill="#315e50" fill-opacity=".72"/>
+  <path d="M0 302c134-61 236-43 335 9s203 46 305-5v114H0Z" fill="#294b42" fill-opacity=".86"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="800" letter-spacing="-2">STARDEW</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".8" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">VALLEY GAME KEY</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#b9df98"/>
+</svg>

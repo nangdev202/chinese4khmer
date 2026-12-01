@@ -31,7 +31,10 @@ export function StoreFooter({ onCategorySelect }: StoreFooterProps) {
           <a href="#how-it-works">{t('paymentHelp')}</a>
           <a href="mailto:hello@gemcambo.com">{t('contactSupport')}</a>
           <Link to="/orders">{t('orderHistory')}</Link>
-          <a href="#how-it-works">{t('faqs')} <CircleHelp size={13} /></a>
+          <Link to="/profile">{t('profileTitle')}</Link>
+          <Link to="/wishlist">{t('wishlistTitle')}</Link>
+          <Link to="/help">{t('faqs')} <CircleHelp size={13} /></Link>
+          <Link to="/admin">{t('adminTitle')}</Link>
         </div>
         <div className="footer-payment">
           <b>{t('simpleCheckout')}</b>

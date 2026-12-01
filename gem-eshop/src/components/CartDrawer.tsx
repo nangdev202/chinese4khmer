@@ -48,7 +48,14 @@ export function CartDrawer({
                   <ProductArt compact product={item.product} />
                   <div className="cart-item-info">
                     <b>{productName(item.product)}</b>
-                    <span>{item.playerId ? `${t('playerId')}: ${item.playerId}` : categoryLabel(item.product.category)}</span>
+                    {item.optionName && <span>{item.optionName}</span>}
+                    <span>
+                      {item.playerId
+                        ? `${t('playerId')}: ${item.playerId}`
+                        : item.product.category === 'Top-up'
+                          ? t('deliveryDetailsAtCheckout')
+                          : categoryLabel(item.product.category)}
+                    </span>
                     <strong>{formatPrice(item.product.price)}</strong>
                   </div>
                   <button

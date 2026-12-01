@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#39526d"/><stop offset="1" stop-color="#17212c"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="482" cy="153" r="142" fill="#a9c5df" fill-opacity=".08"/>
+  <rect x="403" y="104" width="158" height="108" rx="15" fill="#d8e7f2" fill-opacity=".14" stroke="#d8e7f2" stroke-opacity=".38" stroke-width="2"/>
+  <path d="M420 138h124m-124 20h82m-82 20h102" stroke="#d8e7f2" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="58" font-weight="800" letter-spacing="-2">STEAM</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">WALLET GIFT CARD</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#9ab5cc"/>
+</svg>

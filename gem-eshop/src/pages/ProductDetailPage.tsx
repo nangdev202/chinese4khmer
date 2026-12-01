@@ -1,0 +1,228 @@
+import { Info } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Check, Heart, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AccountPageFrame } from '../components/AccountPageFrame'
+import { CartDrawer } from '../components/CartDrawer'
+import { ProductArt } from '../components/ProductArt'
+import type { CartItem, Product } from '../types/store'
+import type { StoreCustomer } from '../shared/types'
+import { useLanguage } from '../useLanguage'
+import { apiRequest } from '../utils/api'
+import { formatPrice } from '../utils/formatPrice'
+import { groupProductOptions, optionGroupTranslationKeys } from '../utils/productOptions'
+
+type ProductDetailPageProps = {
+  cartItems: CartItem[]
+  onAddToCart: (product: Product, playerId?: string, optionId?: string) => void
+  onRemoveFromCart: (index: number) => void
+}
+
+export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: ProductDetailPageProps) {
+  const { productId } = useParams()
+  const navigate = useNavigate()
+  const { t, productName, productDetail, categoryLabel } = useLanguage()
+  const [product, setProduct] = useState<Product | null>(null)
+  const [playerId, setPlayerId] = useState('')
+  const [zoneId, setZoneId] = useState('')
+  const [selectedOptionId, setSelectedOptionId] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [cartOpen, setCartOpen] = useState(false)
+  const [relatedProducts, setRelatedProducts] = useState<Product[]>([])
+
+  useEffect(() => {
+    if (!productId) return
+    let active = true
+    apiRequest<{ product: Product }>(`/products/${encodeURIComponent(productId)}`)
+      .then(({ product: result }) => {
+        if (active) {
+          setProduct(result)
+          setSelectedOptionId(result.options?.[0]?.id ?? '')
+          // Fetch related products (same category, different product)
+          if (result.category) {
+            apiRequest<{ products: Product[] }>('/products')
+              .then(({ products }) => {
+                if (active) {
+                  const related = products.filter(
+                    (p) => p.category === result.category && p.id !== result.id
+                  )
+                  setRelatedProducts(related.slice(0, 4))
+                }
+              })
+              .catch(() => {
+                // Ignore errors related products loading
+              })
+          }
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : 'Unable to load product')
+      })
+    return () => {
+      active = false
+    }
+  }, [productId])
+
+  async function addToWishlist() {
+    if (!product) return
+    setError('')
+    try {
+      await apiRequest(`/wishlist/${encodeURIComponent(product.id)}`, { method: 'PUT' })
+      setNotice(t('wishlistSaved'))
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Unable to update wishlist')
+    }
+  }
+
+  function optionGroupLabel(group: string) {
+    const key = optionGroupTranslationKeys[group as keyof typeof optionGroupTranslationKeys]
+    return key ? t(key) : group
+  }
+
+  function addProductToCart() {
+    if (!product) return
+    const selectedOption = product.options?.find((option) => option.id === selectedOptionId)
+    if (product.options?.length && !selectedOption) return
+    const accountId = product.id === 'mlbb-kh'
+      ? playerId.trim() && zoneId.trim()
+        ? `${playerId.trim()}(${zoneId.trim()})`
+        : ''
+      : playerId.trim()
+    onAddToCart(
+      selectedOption ? { ...product, price: selectedOption.price } : product,
+      accountId || undefined,
+      selectedOption?.id,
+    )
+    setNotice(t('productAdded', { name: productName(product) }))
+    setCartOpen(true)
+  }
+
+  const selectedOption = product?.options?.find((option) => option.id === selectedOptionId)
+  const optionGroups = groupProductOptions(product?.options)
+  const canAddToCart = !product?.options?.length || Boolean(selectedOption)
+
+  if (!product && !error) {
+    return <AccountPageFrame><p className="page-width">{t('loading')}</p></AccountPageFrame>
+  }
+
+  return (
+    <AccountPageFrame>
+      <section className="product-detail-page page-width">
+        <div className="product-detail-toolbar">
+          <Link className="checkout-back-link" to="/"><ArrowLeft size={15} /> {t('backToStore')}</Link>
+          <button className="button button-light product-detail-cart-button" onClick={() => setCartOpen(true)} type="button">
+            <ShoppingBag size={16} /> {t('cart')} ({cartItems.length})
+          </button>
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {product && (
+          <article className="account-card product-detail-card">
+            <div className="product-detail-art"><ProductArt product={product} /></div>
+            <div className="product-detail-copy">
+              <span className="eyebrow section-eyebrow">{categoryLabel(product.category)}</span>
+              <h1>{productName(product)}</h1>
+              <p>{productDetail(product)}</p>
+              <div className="product-detail-summary">
+                <span><Check size={15} />{t('topupDeliveryNote')}</span>
+                <span><ShieldCheck size={15} />{t('secureCheckoutKhqr')}</span>
+              </div>
+              {optionGroups.length > 0 && (
+                <section className="product-option-groups" aria-labelledby="product-options-title">
+                  <h2 id="product-options-title">{t('choosePackage')}</h2>
+                  {optionGroups.map(({ group, options }) => (
+                    <fieldset className="product-option-group" key={group}>
+                      <legend>{optionGroupLabel(group)}</legend>
+                      <div className="product-option-grid">
+                        {options.map((option) => (
+                          <button
+                            aria-pressed={selectedOptionId === option.id}
+                            className={`product-option ${selectedOptionId === option.id ? 'product-option-selected' : ''}`}
+                            key={option.id}
+                            onClick={() => setSelectedOptionId(option.id)}
+                            type="button"
+                          >
+                            <span>{option.name}</span>
+                            <strong>{formatPrice(option.price)}</strong>
+                          </button>
+                        ))}
+                      </div>
+                      {group === 'First top-up bonus' && (
+                        <p className="product-option-note">{t('firstTopupNote')}</p>
+                      )}
+                    </fieldset>
+                  ))}
+                </section>
+              )}
+              {product.category === 'Top-up' && (
+                <section className="product-account-fields" aria-label={t('deliveryDetails')}>
+                  <label className="form-field">
+                    <span>{t('playerId')} <small>{t('requiredForDelivery')}</small></span>
+                    <input
+                      autoComplete="off"
+                      className="plain-form-input"
+                      onChange={(event) => setPlayerId(event.target.value)}
+                      placeholder={t('gameIdPlaceholder')}
+                      value={playerId}
+                    />
+                  </label>
+                  {product.id === 'mlbb-kh' && (
+                    <>
+                      <label className="form-field">
+                        <span>{t('zoneId')} <small>{t('requiredForDelivery')}</small></span>
+                        <input
+                          autoComplete="off"
+                          className="plain-form-input"
+                          onChange={(event) => setZoneId(event.target.value)}
+                          placeholder={t('zoneIdPlaceholder')}
+                          value={zoneId}
+                        />
+                      </label>
+                      <p className="product-account-help">{t('mobileLegendsIdHelp')}</p>
+                    </>
+                  )}
+                </section>
+              )}
+              <div className="product-detail-price-row">
+                <span>{selectedOption?.name ?? t('startingAt')}</span>
+                <strong>{formatPrice(selectedOption?.price ?? product.price)}</strong>
+              </div>
+              <div className="product-detail-actions">
+                <button
+                  className="button button-dark"
+                  disabled={!canAddToCart}
+                  onClick={addProductToCart}
+                  type="button"
+                >
+                  {t('addToCart')} <ShoppingBag size={16} />
+                </button>
+                <button className="button button-light" onClick={() => void addToWishlist()} type="button">
+                  {t('addToWishlist')} <Heart size={16} />
+                </button>
+              </div>
+              {!canAddToCart && (
+                <p className="product-detail-validation" role="status">{t('selectPackageToContinue')}</p>
+              )}
+              {notice && <p className="form-success" role="status">{notice}</p>}
+            </div>
+          </article>
+        )}
+        {cartOpen && (
+          <CartDrawer
+            items={cartItems}
+            onBrowse={() => {
+              setCartOpen(false)
+              navigate('/')
+            }}
+            onCheckout={() => {
+              setCartOpen(false)
+              navigate('/checkout')
+            }}
+            onClose={() => setCartOpen(false)}
+            onRemove={onRemoveFromCart}
+          />
+        )}
+      </section>
+    </AccountPageFrame>
+  )
+}

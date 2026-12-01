@@ -1,20 +1,24 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
-import { topPicks, topTen } from '../../data/products'
 import type { Category, Product } from '../../types/store'
 import { ProductCard } from '../ProductCard'
 import { useLanguage } from '../../useLanguage'
 import { ProductIcon } from '../ProductIcon'
 
 type PopularTopupsSectionProps = {
+  products: Product[]
   onProductSelect: (product: Product) => void
   onCategorySelect: (category: Category) => void
 }
 
 export function PopularTopupsSection({
+  products,
   onProductSelect,
   onCategorySelect,
 }: PopularTopupsSectionProps) {
   const { t, productName } = useLanguage()
+  const topups = products.filter((product) => product.category === 'Top-up')
+  const topPicks = topups.slice(0, 4)
+  const topTen = topups.slice(0, 5)
   return (
     <section className="topup-section page-width">
       <div className="section-heading">

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#4f596b"/><stop offset="1" stop-color="#151a25"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="482" cy="142" r="158" fill="#e2231a" fill-opacity=".22"/>
+  <path d="m411 89 139 40-40 139-139-40Z" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="66" font-weight="800" letter-spacing="-2">ROBUX</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".72" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">ROBLOX TOP-UP</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#f06464"/>
+</svg>

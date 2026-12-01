@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#a83c36"/><stop offset="1" stop-color="#312d3a"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="486" cy="151" r="141" fill="#ffb38d" fill-opacity=".09"/>
+  <path d="m473 73 81 153h-34L474 132l-44 94h-34Z" fill="none" stroke="#ffc2a3" stroke-opacity=".7" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M456 184h39" stroke="#ffc2a3" stroke-width="10"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="49" font-weight="800" letter-spacing="-2">CREATIVE CLOUD</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".75" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">DIGITAL SUBSCRIPTION</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#ffab82"/>
+</svg>

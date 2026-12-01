@@ -11,6 +11,9 @@ export function StoreHero({ onExplore }: StoreHeroProps) {
     <>
       <section className="hero-section page-width">
         <div className="hero-copy">
+          <div className="hero-brand">
+            <img alt="GEM Cambo" src="/images/gemcambo-logo.svg" />
+          </div>
           <span className="eyebrow"><span className="live-dot" /> {t('heroEyebrow')}</span>
           <h1>{t('heroTitle')}<br /><span>{t('heroTitleAccent')}</span></h1>
           <p>{t('heroDescription')}</p>

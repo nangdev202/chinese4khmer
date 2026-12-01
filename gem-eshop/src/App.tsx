@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountPageFrame } from './components/AccountPageFrame'
-import { AuthPage } from './pages/AuthPage'
-import { CheckoutPage } from './pages/CheckoutPage'
-import { OrderHistoryPage } from './pages/OrderHistoryPage'
-import { StorefrontPage } from './pages/StorefrontPage'
 import { LanguageProvider } from './i18n'
 import type { CartItem, StoreCustomer, StoreOrder } from './types/store'
-import { loadOrders, saveOrders } from './utils/orderStorage'
 import { useLanguage } from './useLanguage'
+import { apiRequest } from './utils/api'
+
+const AdminPage = lazy(() => import('./pages/AdminPage').then(({ AdminPage }) => ({ default: AdminPage })))
+const AuthPage = lazy(() => import('./pages/AuthPage').then(({ AuthPage }) => ({ default: AuthPage })))
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then(({ CheckoutPage }) => ({ default: CheckoutPage })))
+const HelpPage = lazy(() => import('./pages/HelpPage').then(({ HelpPage }) => ({ default: HelpPage })))
+const OrderHistoryPage = lazy(() => import('./pages/OrderHistoryPage').then(({ OrderHistoryPage }) => ({ default: OrderHistoryPage })))
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then(({ ProductDetailPage }) => ({ default: ProductDetailPage })))
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then(({ ProfilePage }) => ({ default: ProfilePage })))
+const StorefrontPage = lazy(() => import('./pages/StorefrontPage').then(({ StorefrontPage }) => ({ default: StorefrontPage })))
+const WishlistPage = lazy(() => import('./pages/WishlistPage').then(({ WishlistPage }) => ({ default: WishlistPage })))
 
 function NotFoundPage() {
   const { t } = useLanguage()
@@ -23,44 +29,129 @@ function NotFoundPage() {
   )
 }
 
-function App() {
+function AppRoutes() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup'
   const [cart, setCart] = useState<CartItem[]>([])
-  const [orders, setOrders] = useState<StoreOrder[]>(loadOrders)
+  const [orders, setOrders] = useState<StoreOrder[]>([])
   const [customer, setCustomer] = useState<StoreCustomer | null>(null)
 
   useEffect(() => {
-    saveOrders(orders)
-  }, [orders])
+    if (isAuthRoute) return
+    apiRequest<{ user: StoreCustomer }>('/auth/me')
+      .then(({ user }) => setCustomer(user))
+      .catch(() => {
+        setCustomer(null)
+        setOrders([])
+      })
+  }, [isAuthRoute])
 
-  function placeOrder(name: string, email: string) {
-    const order: StoreOrder = {
-      id: `GEM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-      createdAt: new Date().toISOString(),
-      name,
-      email,
-      itemCount: cart.length,
-      total: cart.reduce((sum, item) => sum + item.product.price, 0),
-      status: 'Awaiting payment',
+  useEffect(() => {
+    if (!customer) return
+    apiRequest<{ orders: StoreOrder[] }>('/orders')
+      .then(({ orders: savedOrders }) => setOrders(savedOrders))
+      .catch(() => setOrders([]))
+  }, [customer])
+
+  async function placeOrder(name: string, email: string, orderItems: CartItem[]) {
+    const result = await apiRequest<{ order: StoreOrder }>('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        email,
+        items: orderItems.map(({ product, playerId, optionId }) => ({
+          productId: product.id,
+          ...(optionId ? { optionId } : {}),
+          playerId,
+        })),
+      }),
+    })
+    try {
+      const payment = await apiRequest<{ qr: string; reference: string }>('/payments/bakong/qr', {
+        method: 'POST',
+        body: JSON.stringify({ orderId: result.order.id }),
+      })
+      result.order.paymentQr = payment.qr
+      result.order.paymentReference = payment.reference
+    } catch (error) {
+      result.order.paymentError = error instanceof Error ? error.message : 'Payment QR generation failed'
     }
-    setOrders((existingOrders) => [order, ...existingOrders])
+    setOrders((existingOrders) => [result.order, ...existingOrders])
     setCart([])
-    return order
+    return result.order
+  }
+
+  async function logout() {
+    await apiRequest<null>('/auth/logout', { method: 'POST' })
+    setCustomer(null)
+    setOrders([])
+    if (location.pathname !== '/') navigate('/')
   }
 
   return (
+    <Suspense fallback={<PageLoading />}>
+      <Routes>
+        <Route
+          element={
+            <StorefrontPage
+              cart={cart}
+              customer={customer}
+              onLogout={logout}
+              onAuthenticated={setCustomer}
+              setCart={setCart}
+            />
+          }
+          path="/"
+        />
+        <Route element={<AuthPage mode="login" onAuthenticated={setCustomer} />} path="/login" />
+        <Route element={<AuthPage mode="signup" onAuthenticated={setCustomer} />} path="/signup" />
+        <Route element={<CheckoutPage customer={customer} items={cart} onPlaceOrder={placeOrder} />} path="/checkout" />
+        <Route element={<OrderHistoryPage customer={customer} orders={orders} />} path="/orders" />
+        <Route
+          element={
+            <ProductDetailPage
+              cartItems={cart}
+              onAddToCart={(product, playerId, optionId) => {
+                const optionName = product.options?.find((option) => option.id === optionId)?.name
+                setCart((items) => [
+                  ...items,
+                  {
+                    product,
+                    ...(playerId ? { playerId } : {}),
+                    ...(optionId && optionName ? { optionId, optionName } : {}),
+                  },
+                ])
+              }}
+              onRemoveFromCart={(index) => setCart((items) => items.filter((_, itemIndex) => itemIndex !== index))}
+            />
+          }
+          path="/products/:productId"
+        />
+        <Route element={<ProfilePage onCustomerUpdated={setCustomer} />} path="/profile" />
+        <Route element={<WishlistPage />} path="/wishlist" />
+        <Route element={<HelpPage />} path="/help" />
+        <Route element={<AdminPage />} path="/admin" />
+        <Route element={<NotFoundPage />} path="*" />
+      </Routes>
+    </Suspense>
+  )
+}
+
+function PageLoading() {
+  const { t } = useLanguage()
+  return (
+    <AccountPageFrame>
+      <p className="page-width" role="status">{t('loading')}</p>
+    </AccountPageFrame>
+  )
+}
+
+function App() {
+  return (
     <LanguageProvider>
       <BrowserRouter>
-        <Routes>
-          <Route element={<StorefrontPage cart={cart} setCart={setCart} />} path="/" />
-          <Route element={<AuthPage mode="login" onAuthenticated={setCustomer} />} path="/login" />
-          <Route element={<AuthPage mode="signup" onAuthenticated={setCustomer} />} path="/signup" />
-          <Route
-            element={<CheckoutPage customer={customer} items={cart} onPlaceOrder={placeOrder} />}
-            path="/checkout"
-          />
-          <Route element={<OrderHistoryPage customer={customer} orders={orders} />} path="/orders" />
-          <Route element={<NotFoundPage />} path="*" />
-        </Routes>
+        <AppRoutes />
       </BrowserRouter>
     </LanguageProvider>
   )

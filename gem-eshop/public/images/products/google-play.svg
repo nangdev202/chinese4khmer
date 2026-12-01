@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#4b9e8a"/><stop offset="1" stop-color="#253c56"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="488" cy="151" r="137" fill="#fff" fill-opacity=".07"/>
+  <path d="m448 98 98 53-98 55Z" fill="#5ed59a" fill-opacity=".8"/>
+  <path d="m448 98 54 68-54 40Z" fill="#7ab8ff" fill-opacity=".85"/>
+  <path d="m502 166 44-15-44 37-54 18Z" fill="#ffcc5e" fill-opacity=".9"/>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="52" font-weight="800" letter-spacing="-2">GOOGLE PLAY</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".76" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">DIGITAL GIFT CARD</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#8fe0bc"/>
+</svg>

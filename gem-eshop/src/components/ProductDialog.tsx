@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import { ShieldCheck, ShoppingBag, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { Product } from '../types/store'
+import { groupProductOptions, optionGroupTranslationKeys } from '../utils/productOptions'
 import { formatPrice } from '../utils/formatPrice'
 import { ProductArt } from './ProductArt'
 import { useLanguage } from '../useLanguage'
@@ -9,7 +12,7 @@ type ProductDialogProps = {
   playerId: string
   onPlayerIdChange: (playerId: string) => void
   onClose: () => void
-  onAdd: (product: Product) => void
+  onAdd: (product: Product, playerId?: string, optionId?: string) => void
 }
 
 export function ProductDialog({
@@ -20,12 +23,34 @@ export function ProductDialog({
   onAdd,
 }: ProductDialogProps) {
   const { t, categoryLabel, productDetail, productName } = useLanguage()
+  const hasPackages = Boolean(product.options?.length)
+  const optionGroups = groupProductOptions(product.options)
+  const [selectedOptionId, setSelectedOptionId] = useState(product.options?.[0]?.id ?? '')
+  const selectedOption = product.options?.find((option) => option.id === selectedOptionId)
+
+  function optionGroupLabel(group: string) {
+    const key = optionGroupTranslationKeys[group as keyof typeof optionGroupTranslationKeys]
+    return key ? t(key) : group
+  }
+
+  function addProductToCart() {
+    if (hasPackages && !selectedOption) return
+    const selectedProduct = selectedOption
+      ? { ...product, price: selectedOption.price }
+      : product
+    onAdd(
+      selectedProduct,
+      hasPackages ? undefined : playerId.trim() || undefined,
+      selectedOption?.id,
+    )
+  }
+
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <section
         aria-labelledby="product-dialog-title"
         aria-modal="true"
-        className="product-dialog"
+        className={`product-dialog ${hasPackages ? 'product-dialog-packages' : ''}`}
         onClick={(event) => event.stopPropagation()}
         role="dialog"
       >
@@ -36,8 +61,11 @@ export function ProductDialog({
         <div className="dialog-content">
           <span className="product-category">{categoryLabel(product.category)}</span>
           <h2 id="product-dialog-title">{productName(product)}</h2>
+          <Link className="checkout-back-link" onClick={onClose} to={`/products/${encodeURIComponent(product.id)}`}>
+            {t('productDetailsTitle')}
+          </Link>
           <p>{productDetail(product)}</p>
-          {product.category === 'Top-up' && (
+          {product.category === 'Top-up' && !hasPackages && (
             <label className="player-id-field">
               {t('playerId')} <span>{t('requiredForDelivery')}</span>
               <input
@@ -47,18 +75,50 @@ export function ProductDialog({
               />
             </label>
           )}
+          {hasPackages && (
+            <section aria-labelledby="dialog-options-title" className="product-option-groups dialog-package-groups">
+              <h2 id="dialog-options-title">{t('choosePackage')}</h2>
+              {optionGroups.map(({ group, options }) => (
+                <fieldset className="product-option-group" key={group}>
+                  <legend>{optionGroupLabel(group)}</legend>
+                  <div className="product-option-grid">
+                    {options.map((option) => (
+                      <button
+                        aria-pressed={selectedOptionId === option.id}
+                        className={`product-option ${selectedOptionId === option.id ? 'product-option-selected' : ''}`}
+                        key={option.id}
+                        onClick={() => setSelectedOptionId(option.id)}
+                        type="button"
+                      >
+                        <span>{option.name}</span>
+                        <strong>{formatPrice(option.price)}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  {group === 'First top-up bonus' && (
+                    <p className="product-option-note">{t('firstTopupNote')}</p>
+                  )}
+                </fieldset>
+              ))}
+            </section>
+          )}
+          {hasPackages && (
+            <p className="dialog-delivery-note">{t('deliveryDetailsAtCheckout')}</p>
+          )}
           <div className="dialog-price-row">
-            <span>{t('startingAt')}</span>
+            <span>{selectedOption?.name ?? t('startingAt')}</span>
             <strong>
-              {product.priceLabel?.startsWith('From ')
-                ? t('from', { price: product.priceLabel.slice(5) })
-                : product.priceLabel ?? formatPrice(product.price)}
+              {selectedOption
+                ? formatPrice(selectedOption.price)
+                : product.priceLabel?.startsWith('From ')
+                  ? t('from', { price: product.priceLabel.slice(5) })
+                  : product.priceLabel ?? formatPrice(product.price)}
             </strong>
           </div>
           <button
             className="button button-dark dialog-add"
-            disabled={product.category === 'Top-up' && !playerId.trim()}
-            onClick={() => onAdd(product)}
+            disabled={hasPackages ? !selectedOption : product.category === 'Top-up' && !playerId.trim()}
+            onClick={addProductToCart}
             type="button"
           >
             {t('addToCart')} <ShoppingBag size={17} />
