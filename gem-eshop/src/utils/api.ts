@@ -32,7 +32,7 @@ export async function apiRequest<T>(
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 502 || response.status === 503) {
-      throw new ApiRequestError('API service is unavailable', response.status)
+      throw new ApiRequestError(body?.error ?? 'API service is unavailable', response.status)
     }
     throw new ApiRequestError(body?.error ?? 'Request failed', response.status)
   }

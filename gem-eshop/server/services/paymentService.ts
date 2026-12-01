@@ -32,7 +32,18 @@ function getBakongConfiguration() {
     !BAKONG_ACQUIRING_BANK ||
     !BAKONG_API_TOKEN
   ) {
-    throw new HttpError(503, 'Bakong merchant details and API token must be configured')
+    const missingSettings = [
+      !BAKONG_ACCOUNT_ID && 'BAKONG_ACCOUNT_ID',
+      !BAKONG_MERCHANT_NAME && 'BAKONG_MERCHANT_NAME',
+      !BAKONG_MERCHANT_CITY && 'BAKONG_MERCHANT_CITY',
+      !BAKONG_MERCHANT_ID && 'BAKONG_MERCHANT_ID',
+      !BAKONG_ACQUIRING_BANK && 'BAKONG_ACQUIRING_BANK',
+      !BAKONG_API_TOKEN && 'BAKONG_API_TOKEN',
+    ].filter((name): name is string => Boolean(name))
+    throw new HttpError(
+      503,
+      `Bakong payment is not configured. Set these server environment variables: ${missingSettings.join(', ')}`,
+    )
   }
   return {
     accountId: BAKONG_ACCOUNT_ID,

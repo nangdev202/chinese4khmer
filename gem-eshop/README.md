@@ -154,6 +154,13 @@ npm run dev:full
 | GET | /api/orders | View order history (auth required) |
 | POST | /api/orders | Create new order (auth required) |
 
+### Bakong payments
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | /api/payments/bakong/qr | Generate or retrieve the current order QR (auth required; body: `orderId`) |
+| POST | /api/payments/bakong/status | Check the current order payment status (auth required; body: `orderId`) |
+
 ### Profile
 
 | Method | Endpoint | Description |
@@ -215,6 +222,8 @@ BAKONG_QR_EXPIRY_SECONDS=600
 JWT_SECRET=your-32-character-secret-or-longer
 ```
 
+Bakong QR generation requires all six merchant/account settings and the API token shown above. If any are missing, QR generation returns HTTP 503. Set them in your private `.env` file and restart the API; never commit or share the token.
+
 Telegram login uses Telegram's OpenID Connect authorization-code flow with PKCE. New Telegram users are asked for an email address; an existing email is never linked automatically, so users with an existing account should sign in with that account instead.
 
 ## Database Schema
@@ -222,13 +231,14 @@ Telegram login uses Telegram's OpenID Connect authorization-code flow with PKCE.
 The migration script (`npm run migrate`) creates:
 
 - **users** table: id, name, email, nullable passwordHash, nullable unique telegramId, isAdmin, createdAt, updatedAt
-- **products** table: id, name, category, price, priceLabel, art, image, symbol, detail, badge, createdAt
-- **categories** table: id, name, arName
-- **orders** table: id, userId, total, status, paymentMethod, bakongTransactionId, createdAt
-- **order_items** table: id, orderId, productId, price, quantity
-- **wishlists** table: id, userId, productId, createdAt
-- **support_tickets** table: id, name, email, subject, message, status, createdAt
-- **payment_transactions** table: id, orderId, bakongRef, amount, status, signature, createdAt
+- **categories** table: id, name, slug, createdAt
+- **products** table: id, categoryId, name, price, priceLabel, badge, art, image, symbol, detail, sourceUrl, isActive, createdAt, updatedAt
+- **orders** table: id, userId, name, email, itemCount, total, status, paymentReference, paymentQr, paymentExpiresAt, createdAt, updatedAt
+- **order_items** table: id, orderId, productId, productName, unitPrice, playerId
+- **payment_transactions** table: id, orderId, provider, amount, currency, reference, qrPayload, status, createdAt, updatedAt
+- **digital_deliveries** table: id, orderItemId, status, deliveryData, deliveredAt, createdAt, updatedAt
+- **wishlist_items** table: id, userId, productId, productName, createdAt
+- **support_tickets** table: id, userId, name, email, subject, message, status, createdAt, updatedAt
 
 Also creates indexes on foreign keys and frequently queried columns.
 
