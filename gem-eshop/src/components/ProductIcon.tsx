@@ -29,9 +29,8 @@ import {
   Blocks as LucideBlocks,
   Flame as LucideFlame,
   Gamepad2 as LucideGamepad2,
-  Smartphone as LucideSmartphone,
+  Pickaxe as LucidePickaxe,
   Sprout as LucideSprout,
-  Swords as LucideSwords,
   type LucideIcon,
 } from 'lucide-react'
 import type { Product, ProductArtId } from '../types/store'
@@ -42,11 +41,12 @@ type ProductIconProps = {
 }
 
 type ProductIconDefinition =
-  | { brand: ComponentType<SvgIconProps>; icon?: never; color: string }
-  | { brand?: never; icon: LucideIcon; color: string }
+  | { brand: ComponentType<SvgIconProps>; icon?: never; monogram?: never; color: string }
+  | { brand?: never; icon: LucideIcon; monogram?: never; color: string }
+  | { brand?: never; icon?: never; monogram: true; color: string }
 
 const productIcons: Record<ProductArtId, ProductIconDefinition> = {
-  'art-ml': { icon: LucideSwords, color: '#6b5cb5' },
+  'art-ml': { monogram: true, color: '#6b5cb5' },
   'art-fire': { icon: LucideFlame, color: '#e76d2f' },
   'art-pubg': { brand: Pubg, color: '#f2aa00' },
   'art-telegram': { brand: Telegram, color: '#26a5e4' },
@@ -66,19 +66,19 @@ const productIcons: Record<ProductArtId, ProductIconDefinition> = {
   'art-steam': { brand: Steam, color: '#171a21' },
   'art-google-play': { brand: GooglePlay, color: '#34a853' },
   'art-stardew': { icon: LucideSprout, color: '#72a64a' },
-  'art-aov': { icon: LucideSwords, color: '#d9ac5c' },
+  'art-aov': { monogram: true, color: '#d9ac5c' },
   'art-wildrift': { brand: LeagueOfLegends, color: '#c89b3c' },
   'art-clash': { brand: Supercell, color: '#de9a4f' },
   'art-apple-music': { brand: AppleMusic, color: '#fa243c' },
   'art-creative-cloud': { brand: AdobeCreativeCloud, color: '#ed4d3d' },
-  'art-terraria': { icon: LucideSprout, color: '#70a95b' },
+  'art-terraria': { icon: LucidePickaxe, color: '#70a95b' },
   'art-xbox': { brand: Xbox, color: '#107c10' },
   'art-nintendo': { brand: Nintendo, color: '#e60012' },
   'art-youtube': { brand: Youtube, color: '#ff0033' },
   'art-game-key': { icon: LucideGamepad2, color: '#d9ac5c' },
   'art-netflix': { brand: Netflix, color: '#e50914' },
   'art-ebook': { icon: LucideBookOpen, color: '#72553b' },
-  'art-topup': { icon: LucideSmartphone, color: '#647a38' },
+  'art-topup': { monogram: true, color: '#647a38' },
 }
 
 export function ProductIcon({ product, compact = false }: ProductIconProps) {
@@ -97,6 +97,8 @@ export function ProductIcon({ product, compact = false }: ProductIconProps) {
         <Brand aria-hidden="true" focusable="false" />
       ) : Icon ? (
         <Icon aria-hidden="true" focusable="false" strokeWidth={1.8} />
+      ) : definition.monogram ? (
+        <span className="product-icon-monogram">{product.symbol}</span>
       ) : null}
     </span>
   )

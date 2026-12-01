@@ -61,15 +61,14 @@ export const orderService = {
   },
 
   async markStatus(orderId: string, status: 'Paid' | 'Failed') {
-    const updated = await orderRepository.updatePaymentStatus(orderId, status)
-    if (!updated) {
-      const currentStatus = await orderRepository.findStatus(orderId)
+    const result = await paymentRepository.updateOrderAndLatestStatus(orderId, status)
+    if (!result.updated) {
+      const currentStatus = result.currentStatus
       if (!currentStatus) throw new HttpError(404, 'Order not found')
       if (currentStatus !== status) {
         throw new HttpError(409, 'Order payment status has already been finalized')
       }
     }
-    await paymentRepository.updateLatestStatus(orderId, status)
   },
 
   async setAdminStatus(orderId: string, status: 'Awaiting payment' | 'Paid' | 'Failed') {
@@ -84,6 +83,12 @@ export const orderService = {
     if (order.status !== 'Awaiting payment') {
       throw new HttpError(409, 'This order is not awaiting payment')
     }
+    return order
+  },
+
+  async findOwnedOrder(orderId: string, userId: string) {
+    const order = await orderRepository.findOwnedOrder(orderId, userId)
+    if (!order) throw new HttpError(404, 'Order not found')
     return order
   },
 }

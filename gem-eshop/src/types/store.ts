@@ -81,5 +81,6 @@ export type StoreOrder = {
   status: 'Awaiting payment' | 'Paid' | 'Failed'
   paymentQr?: string
   paymentReference?: string
+  paymentExpiresAt?: string
   paymentError?: string
 }

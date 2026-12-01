@@ -149,6 +149,7 @@ export async function ensureSchema() {
       status VARCHAR(50) NOT NULL DEFAULT 'Awaiting payment',
       paymentReference VARCHAR(255) NULL,
       paymentQr TEXT NULL,
+      paymentExpiresAt DATETIME NULL,
       createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       KEY idx_orders_user_created (userId, createdAt),
@@ -162,6 +163,7 @@ export async function ensureSchema() {
   await ensureColumn(connection, 'orders', 'itemCount', 'INT NOT NULL DEFAULT 0')
   await ensureColumn(connection, 'orders', 'paymentReference', 'VARCHAR(255) NULL')
   await ensureColumn(connection, 'orders', 'paymentQr', 'TEXT NULL')
+  await ensureColumn(connection, 'orders', 'paymentExpiresAt', 'DATETIME NULL')
 
   await connection.query(`
     CREATE TABLE IF NOT EXISTS order_items (

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AccountPageFrame } from './components/AccountPageFrame'
 import { PageLoading } from './components/PageLoading'
@@ -35,9 +35,24 @@ function AppRoutes() {
   const location = useLocation()
   const navigate = useNavigate()
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/signup'
-  const [cart, setCart] = useState<CartItem[]>([])
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    JSON.parse(localStorage.getItem('gemcart') || '[]'),
+  )
   const [orders, setOrders] = useState<StoreOrder[]>([])
   const [customer, setCustomer] = useState<StoreCustomer | null>(null)
+
+  const updateOrderPaymentStatus = useCallback((
+    orderId: string,
+    status: StoreOrder['status'],
+  ) => {
+    setOrders((current) => current.map((order) =>
+      order.id === orderId ? { ...order, status } : order,
+    ))
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('gemcart', JSON.stringify(cart))
+  }, [cart])
 
   useEffect(() => {
     if (isAuthRoute) return
@@ -70,12 +85,17 @@ function AppRoutes() {
       }),
     })
     try {
-      const payment = await apiRequest<{ qr: string; reference: string }>('/payments/bakong/qr', {
+      const payment = await apiRequest<{
+        qr: string
+        reference: string
+        expiresAt: string
+      }>('/payments/bakong/qr', {
         method: 'POST',
         body: JSON.stringify({ orderId: result.order.id }),
       })
       result.order.paymentQr = payment.qr
       result.order.paymentReference = payment.reference
+      result.order.paymentExpiresAt = payment.expiresAt
     } catch (error) {
       result.order.paymentError = error instanceof Error ? error.message : 'Payment QR generation failed'
     }
@@ -108,8 +128,27 @@ function AppRoutes() {
         />
         <Route element={<AuthPage mode="login" onAuthenticated={setCustomer} />} path="/login" />
         <Route element={<AuthPage mode="signup" onAuthenticated={setCustomer} />} path="/signup" />
-        <Route element={<CheckoutPage customer={customer} items={cart} onPlaceOrder={placeOrder} />} path="/checkout" />
-        <Route element={<OrderHistoryPage customer={customer} orders={orders} />} path="/orders" />
+        <Route
+          element={
+            <CheckoutPage
+              customer={customer}
+              items={cart}
+              onPaymentStatusChange={updateOrderPaymentStatus}
+              onPlaceOrder={placeOrder}
+            />
+          }
+          path="/checkout"
+        />
+        <Route
+          element={
+            <OrderHistoryPage
+              customer={customer}
+              onPaymentStatusChange={updateOrderPaymentStatus}
+              orders={orders}
+            />
+          }
+          path="/orders"
+        />
         <Route
           element={
             <ProductDetailPage

@@ -17,6 +17,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@thesvg/react": "^4.0.21",
+    "bakong-khqr": "^1.0.20",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -35,6 +36,11 @@
     "react-router-dom": "^7.18.7",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
+  },
+  "overrides": {
+    "bakong-khqr": {
+      "axios": "^1.21.1"
+    }
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

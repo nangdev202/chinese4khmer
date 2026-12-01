@@ -3,6 +3,7 @@ import type { Category } from '../types/store'
 import { BrandLogo } from './BrandLogo'
 import { useLanguage } from '../useLanguage'
 import { Link } from 'react-router-dom'
+import khqrLogo from '/images/KHQR_Logo.png?url'
 
 type StoreFooterProps = {
   onCategorySelect: (category: Category) => void
@@ -42,7 +43,16 @@ export function StoreFooter({ onCategorySelect }: StoreFooterProps) {
         </div>
         <div className="footer-payment">
           <b>{t('simpleCheckout')}</b>
-          <span className="khqr-mark"><QrCode aria-hidden="true" size={16} /> KH<span>QR</span></span>
+          <a
+            aria-label={t('bakongOfficial')}
+            className="khqr-mark footer-khqr-link"
+            href="https://bakong.nbc.gov.kh/en/"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <QrCode aria-hidden="true" size={24} />
+            <img src={khqrLogo} alt="" width={64} height={24} />
+          </a>
           <small>{t('scanPay')}</small>
         </div>
       </div>

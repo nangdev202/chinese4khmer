@@ -36,9 +36,6 @@ export function ProductCatalogue({
   isLoading,
   hasError,
   onRetry,
-  isReordering = false,
-  reorderProduct,
-  moveProductFrom,
   filterByPopular = false,
 }: ProductCatalogueProps) {
   const { t, categoryLabel } = useLanguage()

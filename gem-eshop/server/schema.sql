@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS orders (
   status VARCHAR(50) NOT NULL DEFAULT 'Awaiting payment',
   paymentReference VARCHAR(255) NULL,
   paymentQr TEXT NULL,
+  paymentExpiresAt DATETIME NULL,
   createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_orders_user_created (userId, createdAt),

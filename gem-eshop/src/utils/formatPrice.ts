@@ -9,16 +9,16 @@ export function formatPrice(price: number, options: { currency?: string; showSym
   const decimalPart = parts[1]
 
   let result = ''
-  if (showSymbol) {
+  if (showSymbol && currency === 'USD') {
     result += '$'
   }
   result += integerPart
   if (decimalPart) {
     result += `.${decimalPart}`
   }
-
-  // Add currency code if needed (e.g., for API purposes)
-  // result += ` (${currency})`
+  if (currency !== 'USD') {
+    result += ` ${currency}`
+  }
 
   return result
 }

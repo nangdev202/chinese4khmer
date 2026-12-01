@@ -28,7 +28,6 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [cartOpen, setCartOpen] = useState(false)
-  const [relatedProducts, setRelatedProducts] = useState<Product[]>([])
 
   useEffect(() => {
     if (!productId) return
@@ -38,21 +37,6 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
         if (active) {
           setProduct(result)
           setSelectedOptionId(result.options?.[0]?.id ?? '')
-          // Fetch related products (same category, different product)
-          if (result.category) {
-            apiRequest<{ products: Product[] }>('/products')
-              .then(({ products }) => {
-                if (active) {
-                  const related = products.filter(
-                    (p) => p.category === result.category && p.id !== result.id
-                  )
-                  setRelatedProducts(related.slice(0, 4))
-                }
-              })
-              .catch(() => {
-                // Ignore errors related products loading
-              })
-          }
         }
       })
       .catch((requestError: unknown) => {

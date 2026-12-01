@@ -1177,6 +1177,10 @@ html[lang='km'] .stack-card-label {
   height: 31px;
 }
 
+.topup-ticker-icon .product-icon-monogram {
+  font-size: 16px;
+}
+
 .topup-ticker-copy {
   display: flex;
   min-width: 0;
@@ -1299,6 +1303,23 @@ html[lang='km'] .stack-card-label {
 .product-icon-compact svg {
   width: 67%;
   height: 67%;
+}
+
+.product-icon-monogram {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.08em;
+  line-height: 1;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.product-icon-compact .product-icon-monogram {
+  font-size: 13px;
 }
 
 .product-art > .product-icon-tile {
@@ -1866,6 +1887,15 @@ html[lang='km'] .stack-card-label {
   font-size: 14px;
   font-weight: 800;
   letter-spacing: -0.05em;
+}
+
+.footer-khqr-link {
+  text-decoration: none;
+}
+
+.footer-khqr-link:focus-visible {
+  outline: 2px solid #d3f26c;
+  outline-offset: 3px;
 }
 
 .khqr-mark svg {

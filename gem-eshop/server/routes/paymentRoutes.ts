@@ -5,5 +5,5 @@ import { authRequired } from '../middleware/authMiddleware.js'
 
 export const paymentRoutes = Router()
 
-paymentRoutes.post('/bakong/webhook', asyncHandler(paymentController.webhook))
 paymentRoutes.post('/bakong/qr', authRequired, asyncHandler(paymentController.generateQr))
+paymentRoutes.post('/bakong/status', authRequired, asyncHandler(paymentController.checkStatus))

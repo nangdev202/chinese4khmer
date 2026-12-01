@@ -18,6 +18,7 @@ type OrderRow = RowDataPacket & {
   status: string
   paymentReference: string | null
   paymentQr: string | null
+  paymentExpiresAt: Date | string | null
   createdAt: Date | string
   updatedAt: Date | string
 }
@@ -32,6 +33,7 @@ type OrderSummary = {
   status: string
   paymentReference?: string
   paymentQr?: string
+  paymentExpiresAt?: string
   createdAt: string
 }
 
@@ -52,6 +54,9 @@ function toOrder(row: OrderRow): OrderSummary {
     status: row.status,
     paymentReference: row.paymentReference ?? undefined,
     paymentQr: row.paymentQr ?? undefined,
+    paymentExpiresAt: row.paymentExpiresAt
+      ? new Date(row.paymentExpiresAt).toISOString()
+      : undefined,
     createdAt: new Date(row.createdAt).toISOString(),
   }
 }
@@ -135,38 +140,6 @@ export const orderRepository = {
           total: Number(order.total),
         }
       : undefined
-  },
-
-  async updatePayment(orderId: string, reference: string | null, qr: string) {
-    const numericOrderId = parseOrderId(orderId)
-    if (!numericOrderId) return
-    const connection = await getMySQLPool()
-    await connection.execute(
-      'UPDATE orders SET paymentReference = ?, paymentQr = ? WHERE id = ?',
-      [reference, qr, numericOrderId],
-    )
-  },
-
-  async updatePaymentStatus(orderId: string, status: 'Paid' | 'Failed') {
-    const numericOrderId = parseOrderId(orderId)
-    if (!numericOrderId) return false
-    const connection = await getMySQLPool()
-    const [result] = await connection.execute<ResultSetHeader>(
-      `UPDATE orders SET status = ? WHERE id = ? AND status = 'Awaiting payment'`,
-      [status, numericOrderId],
-    )
-    return result.affectedRows > 0
-  },
-
-  async findStatus(orderId: string): Promise<string | undefined> {
-    const numericOrderId = parseOrderId(orderId)
-    if (!numericOrderId) return undefined
-    const connection = await getMySQLPool()
-    const [rows] = await connection.execute<OrderRow[]>(
-      'SELECT * FROM orders WHERE id = ?',
-      [numericOrderId],
-    )
-    return rows[0]?.status
   },
 
   async updateAdminStatus(orderId: string, status: 'Awaiting payment' | 'Paid' | 'Failed') {

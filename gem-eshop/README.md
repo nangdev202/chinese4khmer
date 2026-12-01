@@ -30,7 +30,7 @@ A responsive React, TypeScript, Vite, and Tailwind CSS digital-goods storefront 
 - **Orders**: Create orders, view order history
 - **Profile**: Update user information
 - **Support tickets**: Submit and manage support tickets
-- **Bakong payment integration**: QR code generation and webhook handling
+- **Bakong payment integration**: Dynamic KHQR generation and payment status checks
 
 ### Database
 
@@ -67,7 +67,7 @@ A responsive React, TypeScript, Vite, and Tailwind CSS digital-goods storefront 
 - **Orders**: Create orders, view order history
 - **Profile**: Update user information
 - **Support tickets**: Submit and manage support tickets
-- **Bakong payment integration**: QR code generation and webhook handling
+- **Bakong payment integration**: Dynamic KHQR generation and payment status checks
 
 ### Database
 
@@ -200,12 +200,16 @@ TELEGRAM_CLIENT_ID=
 TELEGRAM_CLIENT_SECRET=
 TELEGRAM_REDIRECT_URI=http://localhost:3001/api/auth/telegram/callback
 
-# Bakong Merchant Credentials (for payment integration)
-BAKONG_API_URL=https://api-bakong.nbc.org.kh
-BAKONG_CURRENCY=USD       # or KHR
-BAKONG_MERCHANT_ID=      # Your merchant ID
-BAKONG_API_TOKEN=        # Your API token
-BAKONG_WEBHOOK_SECRET=   # Webhook signature secret
+# Bakong merchant details and API access token
+BAKONG_API_URL=https://api-bakong.nbc.gov.kh
+BAKONG_CURRENCY=USD
+BAKONG_ACCOUNT_ID=       # Merchant Bakong account ID issued by your bank
+BAKONG_MERCHANT_NAME=    # Registered merchant name (max 25 characters)
+BAKONG_MERCHANT_CITY=    # Registered merchant city (max 15 characters)
+BAKONG_MERCHANT_ID=      # Merchant ID issued by your bank
+BAKONG_ACQUIRING_BANK=   # Acquiring bank name/code issued by your bank
+BAKONG_API_TOKEN=        # Token from https://api-bakong.nbc.gov.kh/
+BAKONG_QR_EXPIRY_SECONDS=600
 
 # Security
 JWT_SECRET=your-32-character-secret-or-longer
@@ -302,11 +306,12 @@ gem-eshop/
 
 - The MySQL user must have permission to create the configured database and tables
 - `.env` contains local credentials; **do not commit** it to version control
-- Bakong QR generation requires merchant credentials in `.env`
-- `BAKONG_CURRENCY` accepts `USD` or `KHR` (defaults to `USD`)
-- Payment webhooks must use the configured `BAKONG_WEBHOOK_SECRET` and send an HMAC-SHA256 hex signature in `x-bakong-signature`
+- Bakong checkout requires the merchant details and API token in `.env`; keep the token private and do not commit it
+- The catalog is priced in USD, so `BAKONG_CURRENCY` must remain `USD`
+- Dynamic KHQR codes are generated with the NBC KHQR SDK, expire within 10 minutes, and are checked through Bakong Open API
+- Payment status checks use `POST /v1/check_transaction_by_md5`; the checkout status button contacts the server, which validates the amount, currency, and recipient before marking an order paid
 - The product catalog API supports `GET /api/products` with optional `category` and `q` query parameters
-- Orders create pending digital delivery records per line item; Bakong QR generation and webhook updates are recorded in `payment_transactions`
+- Orders create pending digital delivery records per line item; Bakong QR generation and status checks are recorded in `payment_transactions`
 
 ## Contributing
 
