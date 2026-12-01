@@ -3,6 +3,7 @@ import {
   Gift,
   Monitor,
   Smartphone,
+  BookOpen,
 } from 'lucide-react'
 import type { Category } from '../types/store'
 
@@ -14,4 +15,5 @@ export const categoryItems: {
   { name: 'Software', icon: Monitor },
   { name: 'Games', icon: Gamepad2 },
   { name: 'Gift cards', icon: Gift },
+  { name: 'eBook', icon: BookOpen },
 ]

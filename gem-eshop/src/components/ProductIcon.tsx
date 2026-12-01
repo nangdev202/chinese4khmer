@@ -1,28 +1,26 @@
-import {
-  AdobeCreativeCloud,
-  AppleMusic,
-  Canva,
-  Discord,
-  GeminiGoogle,
-  GooglePlay,
-  LeagueOfLegends,
-  MicrosoftOffice,
-  MicrosoftWindows,
-  Mihoyo,
-  Nintendo,
-  Playstation,
-  Pubg,
-  Razer,
-  Roblox,
-  RockstarGames,
-  Spotify,
-  Steam,
-  Supercell,
-  Telegram,
-  Valorant,
-  Xbox,
-  type SvgIconProps,
-} from '@thesvg/react'
+import AdobeCreativeCloud from '@thesvg/react/adobe-creative-cloud'
+import AppleMusic from '@thesvg/react/apple-music'
+import Canva from '@thesvg/react/canva'
+import Discord from '@thesvg/react/discord'
+import GeminiGoogle from '@thesvg/react/gemini-google'
+import GooglePlay from '@thesvg/react/google-play'
+import LeagueOfLegends from '@thesvg/react/league-of-legends'
+import MicrosoftOffice from '@thesvg/react/microsoft-office'
+import MicrosoftWindows from '@thesvg/react/microsoft-windows'
+import Mihoyo from '@thesvg/react/mihoyo'
+import Nintendo from '@thesvg/react/nintendo'
+import Playstation from '@thesvg/react/playstation'
+import Pubg from '@thesvg/react/pubg'
+import Razer from '@thesvg/react/razer'
+import Roblox from '@thesvg/react/roblox'
+import RockstarGames from '@thesvg/react/rockstar-games'
+import Spotify from '@thesvg/react/spotify'
+import Steam from '@thesvg/react/steam'
+import Supercell from '@thesvg/react/supercell'
+import Telegram from '@thesvg/react/telegram'
+import Valorant from '@thesvg/react/valorant'
+import Xbox from '@thesvg/react/xbox'
+import type { SvgIconProps } from '@thesvg/react'
 import type { ComponentType } from 'react'
 import {
   Blocks as LucideBlocks,
