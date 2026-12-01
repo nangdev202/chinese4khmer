@@ -3410,12 +3410,48 @@ html[lang='km'] .stack-card-label {
   margin: 14px 0 0;
 }
 
+.order-payment-qr {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #eeece6;
+  border-radius: 9px;
+  background: #fbfaf7;
+}
+
+.order-payment-qr svg {
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 8px;
+  border-radius: 7px;
+  background: #fff;
+}
+
+.order-payment-qr > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #42423a;
+}
+
+.order-payment-qr small {
+  overflow-wrap: anywhere;
+  color: #89867e;
+}
+
 .orders-storage-note {
   margin: 18px 0 0;
   text-align: center;
 }
 
 @media (max-width: 760px) {
+  .order-payment-qr {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
   .account-header-inner {
     height: 65px;
   }

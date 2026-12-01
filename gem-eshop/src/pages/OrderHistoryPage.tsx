@@ -1,4 +1,5 @@
 import { ArrowRight, PackageCheck } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AccountPageFrame } from '../components/AccountPageFrame'
 import type { StoreCustomer, StoreOrder } from '../types/store'
@@ -94,11 +95,22 @@ export function OrderHistoryPage({ orders, customer }: OrderHistoryPageProps) {
                       {t('paymentUnavailable')}
                     </p>
                   ) : order.paymentQr ? (
-                    <p className="order-demo-note">
-                      Bakong reference: {order.paymentReference ?? order.id}
-                      <br />
-                      <code>{order.paymentQr}</code>
-                    </p>
+                    <section className="order-payment-qr" aria-label={t('khqrPayment')}>
+                      <QRCodeSVG
+                        aria-label={`${t('khqrPayment')} ${t('orderNumber')} ${order.id}`}
+                        includeMargin
+                        level="M"
+                        size={192}
+                        value={order.paymentQr}
+                      />
+                      <div>
+                        <b>{t('khqrPayment')}</b>
+                        <span>{t('khqrDescription')}</span>
+                        <small>
+                          {t('paymentReferenceLabel')}: {order.paymentReference ?? order.id}
+                        </small>
+                      </div>
+                    </section>
                   ) : (
                     <p className="order-demo-note">{t('demoPaymentNotice')}</p>
                   )}

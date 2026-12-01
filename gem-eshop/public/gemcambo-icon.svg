@@ -1,13 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 7 84 84">
   <defs>
-    <linearGradient id="a" x1="18" y1="10" x2="76" y2="86" gradientUnits="userSpaceOnUse">
+    <linearGradient id="gem" x1="20" y1="12" x2="75" y2="83" gradientUnits="userSpaceOnUse">
       <stop stop-color="#d7ed79"/>
-      <stop offset=".48" stop-color="#a9cc3f"/>
+      <stop offset=".5" stop-color="#a9cc3f"/>
       <stop offset="1" stop-color="#71982d"/>
     </linearGradient>
+    <linearGradient id="crown" x1="23" y1="13" x2="73" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f0f8b5"/>
+      <stop offset="1" stop-color="#b8d94c"/>
+    </linearGradient>
+    <linearGradient id="pavilion" x1="48" y1="30" x2="48" y2="88" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#91b937"/>
+      <stop offset="1" stop-color="#62852b"/>
+    </linearGradient>
   </defs>
-  <path d="M16 31 29 13h38l14 18-33 58Z" fill="url(#a)"/>
-  <path d="M16 31h65L48 89Z" fill="#c6e35d" fill-opacity=".5"/>
-  <path d="m29 13-13 18h20l7-18Zm38 0 14 18H60l-8-18Z" fill="#fff" fill-opacity=".4"/>
-  <path d="m36 31 12 58 13-58L48 13Z" fill="#fff" fill-opacity=".12"/>
+  <g transform="translate(-7.2 4.9) scale(1.15 0.9)">
+    <path d="m16 29 13-17h38l13 17-32 58Z" fill="url(#gem)" stroke="#66872b" stroke-opacity=".22" stroke-linejoin="round"/>
+    <path d="M16 29 29 12h38l13 17Z" fill="url(#crown)"/>
+    <path d="m16 29 13-17 9 17Z" fill="#fff" fill-opacity=".42"/>
+    <path d="m38 29 10-17 10 17Z" fill="#fff" fill-opacity=".2"/>
+    <path d="m58 29 9-17 13 17Z" fill="#668b2d" fill-opacity=".14"/>
+    <path d="M16 29h64L48 87Z" fill="url(#pavilion)"/>
+    <path d="M16 29h32v58Z" fill="#d2eb6a" fill-opacity=".52"/>
+    <path d="M48 29h32L48 87Z" fill="#496d25" fill-opacity=".23"/>
+    <path d="m38 29 10-17 10 17-10 58Z" fill="#fff" fill-opacity=".12"/>
+  </g>
 </svg>
