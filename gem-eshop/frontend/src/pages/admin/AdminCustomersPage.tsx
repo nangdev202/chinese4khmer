@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ShieldCheck, Users, Wallet } from 'lucide-react'
+import { Ban, Mail, Send, ShieldCheck, ShoppingBag, Users, Wallet } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
+import { CustomerCell } from '../../components/panel/CustomerCell'
 import { ExportButton } from '../../components/panel/ExportButton'
+import { SummaryTiles } from '../../components/panel/SummaryTiles'
 import { NotesPanel } from '../../components/panel/NotesPanel'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
@@ -26,6 +28,8 @@ export function AdminCustomersPage() {
   const query = { q: filters.q, role: filters.role, status: filters.status, sort: filters.sort, page: filters.page, pageSize: Number(filters.pageSize) || PAGE_SIZE }
   const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.users(query), JSON.stringify(query))
+  const summary = data?.summary
+  const onlyAll = !filters.role && !filters.status
 
   return (
     <>
@@ -34,6 +38,17 @@ export function AdminCustomersPage() {
         description="Accounts, spending and access."
         title="Customers"
       />
+      {summary && (
+        <SummaryTiles
+          label="Accounts"
+          tiles={[
+            { key: 'all', label: 'All accounts', value: summary.total.toLocaleString('en-US'), hint: `+${summary.new30Days} in the last 30 days`, icon: <Users size={18} />, tone: 'blue', onClick: () => setFilters({ role: '', status: '' }), active: onlyAll },
+            { key: 'buyers', label: 'Paying customers', value: summary.buyers.toLocaleString('en-US'), hint: summary.total ? `${Math.round((summary.buyers / summary.total) * 100)}% of accounts` : 'No accounts yet', icon: <ShoppingBag size={18} />, tone: 'green' },
+            { key: 'admins', label: 'Administrators', value: summary.admins.toLocaleString('en-US'), hint: 'Can open this panel', icon: <ShieldCheck size={18} />, tone: 'violet', onClick: () => setFilters({ role: filters.role === 'admin' ? '' : 'admin', status: '' }), active: filters.role === 'admin' },
+            { key: 'suspended', label: 'Suspended', value: summary.suspended.toLocaleString('en-US'), hint: 'Blocked from signing in', icon: <Ban size={18} />, tone: 'red', alert: summary.suspended > 0, onClick: () => setFilters({ status: filters.status === 'suspended' ? '' : 'suspended', role: '' }), active: filters.status === 'suspended' },
+          ]}
+        />
+      )}
       <FilterBar
         noun="account"
         onChange={setFilters}
@@ -65,14 +80,24 @@ export function AdminCustomersPage() {
                     {data.items.map((user) => (
                       <tr key={user.id}>
                         <td>
-                          <Link className="panel-row-link" to={`/admin/customers/${user.id}`}>{user.name}</Link>
-                          <small>{user.email}{user.isAdmin ? ' · admin' : ''}</small>
+                          <CustomerCell
+                            badge={user.isAdmin ? <span className="role-tag">Admin</span> : undefined}
+                            name={user.name}
+                            sub={user.email}
+                            title={<Link className="panel-row-link" to={`/admin/customers/${user.id}`}>{user.name}</Link>}
+                          />
                         </td>
-                        <td>{[user.hasPassword && 'Email', user.telegramLinked && 'Telegram'].filter(Boolean).join(' + ') || '—'}</td>
+                        <td>
+                          <span className="signin-tags">
+                            {user.hasPassword && <span title="Email and password"><Mail size={13} aria-hidden="true" /> Email</span>}
+                            {user.telegramLinked && <span title="Telegram login"><Send size={13} aria-hidden="true" /> Telegram</span>}
+                            {!user.hasPassword && !user.telegramLinked && '—'}
+                          </span>
+                        </td>
                         <td className="num">{user.orderCount}</td>
                         <td className="num">{formatAmount(user.paidTotal)}</td>
                         <td><StatusBadge label={user.status === 'active' ? 'Active' : 'Suspended'} status={user.status} /></td>
-                        <td>{formatDate(user.createdAt)}</td>
+                        <td>{formatDate(user.createdAt)}{user.lastLoginAt && <small>seen {timeAgo(user.lastLoginAt)}</small>}</td>
                       </tr>
                     ))}
                   </tbody>

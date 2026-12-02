@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { LifeBuoy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
+import { CustomerCell } from '../../components/panel/CustomerCell'
 import { MessageThread, ReplyBox } from '../../components/panel/MessageThread'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
@@ -14,17 +15,18 @@ import { useSearchFilters } from '../../hooks/useSearchFilters'
 import { formatDateTime, timeAgo } from '../../utils/format'
 
 const FILTERS = ['status', 'q', 'pageSize'] as const
-const STATUS_TABS = [
-  { value: '', label: 'All' },
-  { value: 'Open', label: 'Open' },
-  { value: 'Answered', label: 'Answered' },
-  { value: 'Closed', label: 'Closed' },
-]
 
 export function AdminSupportPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
   const query = { status: filters.status, q: filters.q, page: filters.page, pageSize: Number(filters.pageSize) || 20 }
   const { data, loading, error, reload } = useAsync(() => adminApi.tickets(query), JSON.stringify(query))
+  const counts = data?.summary
+  const tabs = [
+    { value: '', label: 'All', count: counts?.total },
+    { value: 'Open', label: 'Open', count: counts?.open },
+    { value: 'Answered', label: 'Answered', count: counts?.answered },
+    { value: 'Closed', label: 'Closed', count: counts?.closed },
+  ]
 
   return (
     <>
@@ -37,7 +39,7 @@ export function AdminSupportPage() {
         noun="ticket"
         onChange={setFilters}
         search={{ placeholder: 'Search subject, email or #' }}
-        tabs={{ key: 'status', label: 'Ticket status', options: STATUS_TABS }}
+        tabs={{ key: 'status', label: 'Ticket status', options: tabs }}
         total={data?.total}
         values={filters}
       />
@@ -48,11 +50,12 @@ export function AdminSupportPage() {
               <ul className="ticket-list">
                 {data.items.map((ticket) => (
                   <li key={ticket.id}>
-                    <Link to={`/admin/support/${ticket.id}`}>
-                      <div>
-                        <b>#{ticket.id} · {ticket.subject}</b>
-                        <small>{ticket.name} · {ticket.email}{ticket.orderId ? ` · order #${ticket.orderId}` : ''}</small>
-                      </div>
+                    <Link className={ticket.status === 'Open' ? 'is-open' : undefined} to={`/admin/support/${ticket.id}`}>
+                      <CustomerCell
+                        name={ticket.name}
+                        sub={<>{ticket.name} · {ticket.email}{ticket.orderId ? ` · order #${ticket.orderId}` : ''}</>}
+                        title={<b><span className="ticket-id">#{ticket.id}</span> {ticket.subject}</b>}
+                      />
                       <div className="ticket-list-meta">
                         <StatusBadge status={ticket.status} />
                         <small>{ticket.replies} repl{ticket.replies === 1 ? 'y' : 'ies'} · {timeAgo(ticket.lastReplyAt ?? ticket.createdAt)}</small>

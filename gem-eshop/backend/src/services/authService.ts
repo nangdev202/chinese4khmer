@@ -119,8 +119,8 @@ export const authService = {
     await userRepository.setPassword(userId, await bcrypt.hash(newPassword, 12))
   },
 
-  async updateProfile(userId: string, name: string, email: string): Promise<PublicUser> {
-    const user = await userRepository.updateProfile(userId, name, email.toLowerCase())
+  async updateProfile(userId: string, name: string, email: string, phone?: string): Promise<PublicUser> {
+    const user = await userRepository.updateProfile(userId, name, email.toLowerCase(), phone)
     if (!user) throw new HttpError(404, 'User not found')
     return user
   },

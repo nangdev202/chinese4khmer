@@ -57,6 +57,8 @@ export type Product = {
   availability?: 'in_stock' | 'low_stock' | 'out_of_stock'
   /** Only sent when stock is low. */
   stockLeft?: number
+  /** Indicates if product is in user's favorites. */
+  isFavorite?: boolean
 }
 
 export type ProductOption = {
@@ -77,6 +79,11 @@ export type StoreCustomer = {
   id: string
   name: string
   email: string
+  phone?: string
+  street?: string
+  city?: string
+  postalCode?: string
+  country?: string
   isAdmin: boolean
 }
 

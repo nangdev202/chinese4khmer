@@ -1,7 +1,10 @@
-import { ShoppingCart } from 'lucide-react'
+import { CircleCheck, CircleX, Hourglass, ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
+import { CustomerCell } from '../../components/panel/CustomerCell'
 import { ExportButton } from '../../components/panel/ExportButton'
+import { MethodBadge } from '../../components/panel/MethodBadge'
+import { SummaryTiles } from '../../components/panel/SummaryTiles'
 import { Pagination } from '../../components/panel/Pagination'
 import { FilterBar } from '../../components/panel/FilterBar'
 import { RefreshButton } from '../../components/panel/RefreshButton'
@@ -11,8 +14,8 @@ import { EmptyState, PanelState } from '../../components/panel/PanelState'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
-import { formatAmount, formatDateTime } from '../../utils/format'
-import { ORDER_STATUSES, methodName } from './adminLabels'
+import { formatAmount, formatDateTime, timeAgo } from '../../utils/format'
+import { ORDER_STATUSES } from './adminLabels'
 
 const FILTERS = ['status', 'method', 'q', 'from', 'to', 'sort', 'pageSize'] as const
 const PAGE_SIZE = 25
@@ -25,6 +28,8 @@ export function AdminOrdersPage() {
   }
   const { data, loading, error, reload } = useAsync(() => adminApi.orders(query), JSON.stringify(query))
   const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
+  const summary = data?.summary
+  const byStatus = (status: string) => ({ onClick: () => setFilters({ status: filters.status === status ? '' : status }), active: filters.status === status })
 
   return (
     <>
@@ -33,6 +38,17 @@ export function AdminOrdersPage() {
         description="Every order, its payment and delivery."
         title="Orders"
       />
+      {summary && (
+        <SummaryTiles
+          label="Orders by status"
+          tiles={[
+            { key: 'all', label: 'All orders', value: summary.total.toLocaleString('en-US'), hint: `${summary.today} placed today`, icon: <ShoppingCart size={18} />, tone: 'blue', onClick: () => setFilters({ status: '' }), active: !filters.status },
+            { key: 'awaiting', label: 'Awaiting payment', value: summary.awaiting.toLocaleString('en-US'), hint: 'Not paid yet', icon: <Hourglass size={18} />, tone: 'amber', ...byStatus('Awaiting payment') },
+            { key: 'paid', label: 'Paid', value: summary.paid.toLocaleString('en-US'), hint: `${formatAmount(summary.paidValue)} in sales`, icon: <CircleCheck size={18} />, tone: 'green', ...byStatus('Paid') },
+            { key: 'failed', label: 'Failed', value: summary.failed.toLocaleString('en-US'), hint: 'Payment failed or cancelled', icon: <CircleX size={18} />, tone: 'red', ...byStatus('Failed') },
+          ]}
+        />
+      )}
       <FilterBar
         dateRange={{ from: 'from', to: 'to', label: 'Placed' }}
         noun="order"
@@ -57,7 +73,7 @@ export function AdminOrdersPage() {
                     <tr>
                       <SortHeader field="id" label="Order" {...sortProps} />
                       <SortHeader field="name" first="asc" label="Customer" {...sortProps} />
-                      <th>Items</th><th>Method</th>
+                      <th className="num">Items</th><th>Method</th>
                       <SortHeader field="status" first="asc" label="Status" {...sortProps} />
                       <SortHeader field="total" label="Total" numeric {...sortProps} />
                       <SortHeader field="createdAt" label="Placed" {...sortProps} />
@@ -67,12 +83,12 @@ export function AdminOrdersPage() {
                     {data.items.map((order) => (
                       <tr key={order.id}>
                         <td><Link className="panel-row-link" to={`/admin/orders/${order.id}`}>#{order.id}</Link></td>
-                        <td><b>{order.name}</b><small>{order.email}</small></td>
-                        <td>{order.itemCount}</td>
-                        <td>{methodName(order.paymentMethod)}</td>
+                        <td><CustomerCell name={order.name} sub={order.email} /></td>
+                        <td className="num">{order.itemCount}</td>
+                        <td><MethodBadge method={order.paymentMethod} /></td>
                         <td><StatusBadge status={order.status} /></td>
                         <td className="num">{formatAmount(order.total)}</td>
-                        <td>{formatDateTime(order.createdAt)}</td>
+                        <td>{timeAgo(order.createdAt)}<small>{formatDateTime(order.createdAt)}</small></td>
                       </tr>
                     ))}
                   </tbody>

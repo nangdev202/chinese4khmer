@@ -10,6 +10,17 @@ export type DashboardStats = {
   orders: { total: number; today: number; paid: number; awaitingPayment: number; failed: number }
   customers: { total: number; new30Days: number }
   workload: { openTickets: number; pendingDeliveries: number; failedAlerts: number; paymentIssues: number }
+  /** Totals for the selected range and the same-length window before it. */
+  period?: {
+    days: number
+    revenue: number
+    previousRevenue: number
+    paidOrders: number
+    previousPaidOrders: number
+    orders: number
+    newCustomers: number
+    previousNewCustomers: number
+  }
   series: { day: string; orders: number; revenue: number }[]
   paymentMethods: { method: PaymentMethod | string; orders: number; revenue: number }[]
   topProducts: { productId: string; name: string; sold: number; revenue: number }[]
@@ -140,6 +151,16 @@ export type InventoryItem = {
 }
 
 export type InventorySummary = { tracked: number; low: number; out: number }
+
+export type OrdersSummary = { total: number; awaiting: number; paid: number; failed: number; today: number; paidValue: number }
+export type PaymentsSummary = {
+  total: number; pending: number; paid: number; failed: number; expired: number
+  confirmed30d: number
+  /** Paid ÷ (paid + failed + expired); null before any attempt settles. */
+  successRate: number | null
+}
+export type CustomersSummary = { total: number; new30Days: number; admins: number; suspended: number; buyers: number }
+export type SupportSummary = { total: number; open: number; answered: number; closed: number }
 
 export type StockMovement = {
   id: string

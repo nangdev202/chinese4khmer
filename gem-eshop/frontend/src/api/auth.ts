@@ -12,7 +12,7 @@ export const authApi = {
   async me() {
     return (await apiRequest<UserResponse>('/auth/me')).user
   },
-  async updateProfile(profile: { name: string; email: string }) {
+  async updateProfile(profile: { name: string; email: string; phone?: string; street?: string; city?: string; postalCode?: string; country?: string }) {
     return (await apiRequest<UserResponse>('/auth/me', jsonBody('PATCH', profile))).user
   },
   security() {

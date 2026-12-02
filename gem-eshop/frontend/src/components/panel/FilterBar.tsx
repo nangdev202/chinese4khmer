@@ -3,7 +3,7 @@ import { CalendarDays, Rows3, Rows4, X } from 'lucide-react'
 import { useTableDensity } from '../../hooks/useTableDensity'
 import { SearchBox } from './SearchBox'
 
-export type FilterOption = { value: string; label: string }
+export type FilterOption = { value: string; label: string; count?: number }
 
 export type SelectFilter = {
   key: string
@@ -110,6 +110,7 @@ export function FilterBar({ values, onChange, search, tabs, selects = [], dateRa
             {tabs.options.map((option) => (
               <button aria-pressed={text(tabs.key) === option.value} key={option.value || 'all'} onClick={() => onChange({ [tabs.key]: option.value })} type="button">
                 {option.label}
+                {option.count !== undefined && <span className="filter-tab-count">{option.count.toLocaleString('en-US')}</span>}
               </button>
             ))}
           </div>

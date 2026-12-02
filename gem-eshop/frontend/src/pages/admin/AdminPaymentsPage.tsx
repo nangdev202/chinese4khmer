@@ -1,8 +1,9 @@
-import { CreditCard } from 'lucide-react'
+import { CircleDollarSign, CreditCard, Gauge, Hourglass, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
-import { BalanceSummary } from '../../components/panel/BalanceSummary'
 import { ExportButton } from '../../components/panel/ExportButton'
+import { MethodBadge } from '../../components/panel/MethodBadge'
+import { SummaryTiles } from '../../components/panel/SummaryTiles'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
@@ -23,6 +24,11 @@ export function AdminPaymentsPage() {
   const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.payments(query), JSON.stringify(query))
   const balances = useAsync(() => adminApi.balances(), 'admin-balances')
+  const summary = data?.summary
+  const stripe = balances.data?.providers.stripe
+  const stripeHint = stripe?.status === 'available' && stripe.currencies.length
+    ? `Stripe: ${stripe.currencies.map((entry) => formatAmount(entry.available, entry.currency)).join(' · ')} available`
+    : 'Paid sales less refunds'
 
   return (
     <>
@@ -31,7 +37,17 @@ export function AdminPaymentsPage() {
         description="Each QR, card checkout and Telegram invoice is one attempt. The first confirmed attempt pays the order."
         title="Payments"
       />
-      <BalanceSummary balances={balances.data} error={balances.error} loading={balances.loading} />
+      {summary && (
+        <SummaryTiles
+          label="Payment overview"
+          tiles={[
+            { key: 'balance', label: 'Net sales balance', value: balances.data ? formatAmount(balances.data.sales.amount) : '—', hint: stripeHint, icon: <Wallet size={18} />, tone: 'green' },
+            { key: 'confirmed', label: 'Confirmed · 30 days', value: formatAmount(summary.confirmed30d), hint: `${summary.paid.toLocaleString('en-US')} paid attempts all time`, icon: <CircleDollarSign size={18} />, tone: 'blue', onClick: () => setFilters({ status: filters.status === 'Paid' ? '' : 'Paid' }), active: filters.status === 'Paid' },
+            { key: 'rate', label: 'Success rate', value: summary.successRate === null ? '—' : `${Math.round(summary.successRate * 100)}%`, hint: `${summary.failed} failed · ${summary.expired} expired`, icon: <Gauge size={18} />, tone: 'violet', onClick: () => setFilters({ status: filters.status === 'Failed' ? '' : 'Failed' }), active: filters.status === 'Failed' },
+            { key: 'pending', label: 'Pending now', value: summary.pending.toLocaleString('en-US'), hint: 'Waiting for the customer to pay', icon: <Hourglass size={18} />, tone: 'amber', onClick: () => setFilters({ status: filters.status === 'Pending' ? '' : 'Pending' }), active: filters.status === 'Pending' },
+          ]}
+        />
+      )}
       <FilterBar
         noun="payment attempt"
         onChange={setFilters}
@@ -66,7 +82,7 @@ export function AdminPaymentsPage() {
                           <Link className="panel-row-link" to={`/admin/orders/${payment.orderId}`}>#{payment.orderId}</Link>
                           <small>{payment.customerEmail}</small>
                         </td>
-                        <td>{payment.provider}</td>
+                        <td><MethodBadge label={payment.provider} method={payment.provider} /></td>
                         <td className="num">{formatAmount(payment.amount, payment.currency)}</td>
                         <td>
                           <StatusBadge status={payment.status} />

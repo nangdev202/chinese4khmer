@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Ban, Boxes, KeyRound, Minus, Plus, Save } from 'lucide-react'
+import { AlertTriangle, Ban, Boxes, CircleSlash, Hash, Infinity as InfinityIcon, KeyRound, Minus, PackageX, Plus, Save } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
-import { EmptyState, PanelState, StatCard } from '../../components/panel/PanelState'
+import { EmptyState, PanelState } from '../../components/panel/PanelState'
 import { FilterBar } from '../../components/panel/FilterBar'
 import { RefreshButton } from '../../components/panel/RefreshButton'
 import { SortHeader } from '../../components/panel/SortHeader'
+import { SummaryTiles } from '../../components/panel/SummaryTiles'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { StockBadge } from '../../components/panel/StockBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
@@ -35,6 +36,24 @@ const REASON_LABELS: Record<string, string> = {
   mode: 'Tracking changed',
 }
 
+function TrackingIcon({ mode }: { mode: StockMode }) {
+  const Icon = mode === 'codes' ? KeyRound : mode === 'count' ? Hash : InfinityIcon
+  return <Icon size={13} aria-hidden="true" />
+}
+
+/** Small bar: full at 4× the alert level, with a tick where the alert level sits. */
+function StockMeter({ stock, threshold }: { stock: number; threshold: number }) {
+  const scale = Math.max(threshold * 4, 10)
+  const fill = Math.max(0, Math.min(1, stock / scale))
+  const tone = stock <= 0 ? 'out' : stock <= threshold ? 'low' : 'ok'
+  return (
+    <span className={`stock-meter is-${tone}`} aria-hidden="true">
+      <i style={{ width: `${fill * 100}%` }} />
+      {threshold > 0 && <b style={{ left: `${(threshold / scale) * 100}%` }} />}
+    </span>
+  )
+}
+
 /** /admin/inventory: every product's stock, low-stock first. */
 export function AdminInventoryPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
@@ -42,6 +61,7 @@ export function AdminInventoryPage() {
   const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.inventory(query), JSON.stringify(query))
   const summary = data?.summary
+  const level = (value: string) => ({ onClick: () => setFilters({ level: filters.level === value ? '' : value }), active: filters.level === value })
 
   return (
     <>
@@ -51,11 +71,15 @@ export function AdminInventoryPage() {
         title="Inventory"
       />
       {summary && (
-        <section className="panel-stats panel-stats-3">
-          <StatCard hint="Active products with stock tracking" label="Tracked" value={summary.tracked} />
-          <StatCard hint={<button className="panel-link-button" onClick={() => setFilters({ level: 'low' })} type="button">Show low stock</button>} label="Low stock" tone={summary.low ? 'alert' : undefined} value={summary.low} />
-          <StatCard hint={<button className="panel-link-button" onClick={() => setFilters({ level: 'out' })} type="button">Show out of stock</button>} label="Out of stock" tone={summary.out ? 'alert' : undefined} value={summary.out} />
-        </section>
+        <SummaryTiles
+          label="Stock overview"
+          tiles={[
+            { key: 'tracked', label: 'Tracked products', value: summary.tracked, hint: 'Stock count or code pool', icon: <Boxes size={18} />, tone: 'blue', ...level('tracked') },
+            { key: 'attention', label: 'Needs attention', value: summary.low + summary.out, hint: 'Low or out of stock', icon: <AlertTriangle size={18} />, tone: 'amber', alert: summary.low + summary.out > 0, ...level('attention') },
+            { key: 'low', label: 'Running low', value: summary.low, hint: 'At or below the alert level', icon: <CircleSlash size={18} />, tone: 'amber', ...level('low') },
+            { key: 'out', label: 'Out of stock', value: summary.out, hint: 'Cannot be ordered', icon: <PackageX size={18} />, tone: 'red', alert: summary.out > 0, ...level('out') },
+          ]}
+        />
       )}
       <FilterBar
         noun="product"
@@ -93,8 +117,8 @@ export function AdminInventoryPage() {
                           <Link className="panel-row-link" to={`/admin/inventory/${item.id}`}>{item.name}</Link>
                           <small>{item.category}{item.isActive ? '' : ' · hidden'}</small>
                         </td>
-                        <td>{MODE_LABELS[item.stockMode]}</td>
-                        <td><StockBadge level={item.level} stock={item.stock} /></td>
+                        <td><span className="tracking-tag"><TrackingIcon mode={item.stockMode} /> {MODE_LABELS[item.stockMode]}</span></td>
+                        <td><StockBadge level={item.level} stock={item.stock} />{item.stockMode !== 'unlimited' && <StockMeter stock={item.stock} threshold={item.lowStockThreshold} />}</td>
                         <td className="num">{item.stockMode === 'unlimited' ? '—' : item.lowStockThreshold}</td>
                         <td className="num">{item.sold30d}</td>
                       </tr>

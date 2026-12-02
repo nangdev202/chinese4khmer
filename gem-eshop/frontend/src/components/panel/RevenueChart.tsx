@@ -68,7 +68,9 @@ export function RevenueChart({ data }: { data: Point[] }) {
           const height = (point.revenue / max) * innerHeight
           const x = PAD.left + index * band + (band - barWidth) / 2
           const y = PAD.top + innerHeight - height
-          const showLabel = index % labelEvery === 0 || index === data.length - 1
+          // Always label the last day; drop a regular label that would sit too close to it.
+          const last = data.length - 1
+          const showLabel = index === last || (index % labelEvery === 0 && last - index >= labelEvery * 0.6)
           return (
             <g key={point.day}>
               {height > 0 && (

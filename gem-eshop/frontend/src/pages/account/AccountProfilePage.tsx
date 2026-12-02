@@ -12,13 +12,18 @@ function ProfileForm() {
   const { t } = useLanguage()
   const [name, setName] = useState(customer?.name ?? '')
   const [email, setEmail] = useState(customer?.email ?? '')
+  const [phone, setPhone] = useState(customer?.phone ?? '')
+  const [street, setStreet] = useState(customer?.street ?? '')
+  const [city, setCity] = useState(customer?.city ?? '')
+  const [postalCode, setPostalCode] = useState(customer?.postalCode ?? '')
+  const [country, setCountry] = useState(customer?.country ?? '')
   const [notice, setNotice] = useState('')
   const { pending, error, run } = useAction()
 
   async function save(event: FormEvent) {
     event.preventDefault()
     setNotice('')
-    const user = await run(() => authApi.updateProfile({ name: name.trim(), email: email.trim() }))
+    const user = await run(() => authApi.updateProfile({ name: name.trim(), email: email.trim(), phone: phone.trim(), street: street.trim(), city: city.trim(), postalCode: postalCode.trim(), country: country.trim() }))
     if (user) {
       setCustomer(user)
       setNotice(t('profileSaved'))
@@ -32,6 +37,21 @@ function ProfileForm() {
       </label>
       <label className="panel-field"><span>{t('email')}</span>
         <input autoComplete="email" className="panel-input" maxLength={254} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
+      <label className="panel-field"><span>{t('street')}</span>
+        <input autoComplete="street" className="panel-input" maxLength={100} onChange={(event) => setStreet(event.target.value)} value={street} />
+      </label>
+      <label className="panel-field"><span>{t('city')}</span>
+        <input autoComplete="city" className="panel-input" maxLength={50} onChange={(event) => setCity(event.target.value)} value={city} />
+      </label>
+      <label className="panel-field"><span>{t('postalCode')}</span>
+        <input autoComplete="postal-code" className="panel-input" maxLength={20} onChange={(event) => setPostalCode(event.target.value)} value={postalCode} />
+      </label>
+      <label className="panel-field"><span>{t('country')}</span>
+        <input autoComplete="country" className="panel-input" maxLength={50} onChange={(event) => setCountry(event.target.value)} value={country} />
+      </label>
+      </label>
+      <label className="panel-field"><span>{t('phone')}</span>
+        <input autoComplete="tel" className="panel-input" maxLength={50} onChange={(event) => setPhone(event.target.value)} value={phone} />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}

@@ -160,13 +160,13 @@ export const userRepository = {
     return rows[0] ? toPublicUser(rows[0]) : undefined
   },
 
-  async updateProfile(id: string, name: string, email: string): Promise<PublicUser | undefined> {
+  async updateProfile(id: string, name: string, email: string, phone?: string): Promise<PublicUser | undefined> {
     const numericId = parseUserId(id)
     if (!numericId) return undefined
     const connection = await getMySQLPool()
     await connection.execute<ResultSetHeader>(
-      'UPDATE users SET name = ?, email = ? WHERE id = ?',
-      [name, email, numericId],
+      'UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?',
+      [name, email.toLowerCase(), phone, numericId],
     )
     return this.findById(id)
   },

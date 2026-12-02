@@ -24,6 +24,10 @@ import type {
   TicketStatus,
   Transaction,
   BalanceOverview,
+  CustomersSummary,
+  OrdersSummary,
+  PaymentsSummary,
+  SupportSummary,
 } from '../types/admin'
 import { apiRequest, apiUrl, jsonBody } from './client'
 import type { WalletAccount } from '../types/store'
@@ -56,7 +60,7 @@ export const adminApi = {
 
   // Orders
   orders(query?: Query) {
-    return apiRequest<Paged<StoreOrder>>(`/admin/orders${toQuery(query)}`)
+    return apiRequest<Paged<StoreOrder> & { summary?: OrdersSummary }>(`/admin/orders${toQuery(query)}`)
   },
   order(orderId: string) {
     return apiRequest<AdminOrderDetail>(`/admin/orders/${id(orderId)}`)
@@ -123,7 +127,7 @@ export const adminApi = {
 
   // Users
   users(query?: Query) {
-    return apiRequest<Paged<AdminUser>>(`/admin/users${toQuery(query)}`)
+    return apiRequest<Paged<AdminUser> & { summary?: CustomersSummary }>(`/admin/users${toQuery(query)}`)
   },
   user(userId: string) {
     return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(`/admin/users/${id(userId)}`)
@@ -140,7 +144,7 @@ export const adminApi = {
 
   // Support
   tickets(query?: Query) {
-    return apiRequest<Paged<SupportTicket>>(`/admin/tickets${toQuery(query)}`)
+    return apiRequest<Paged<SupportTicket> & { summary?: SupportSummary }>(`/admin/tickets${toQuery(query)}`)
   },
   ticket(ticketId: string) {
     return apiRequest<SupportThread>(`/admin/tickets/${id(ticketId)}`)
@@ -154,7 +158,7 @@ export const adminApi = {
 
   // Payments & alerts
   payments(query?: Query) {
-    return apiRequest<Paged<Transaction>>(`/admin/payments${toQuery(query)}`)
+    return apiRequest<Paged<Transaction> & { summary?: PaymentsSummary }>(`/admin/payments${toQuery(query)}`)
   },
   notifications(query?: Query) {
     return apiRequest<Paged<NotificationRecord> & { counts: Record<string, number> }>(`/admin/notifications${toQuery(query)}`)

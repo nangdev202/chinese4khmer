@@ -4,6 +4,7 @@ import { adminService } from '../services/adminService.js'
 import { authService } from '../services/authService.js'
 import { orderService } from '../services/orderService.js'
 import { storeSettings } from '../services/storeSettings.js'
+import { statsRepository } from '../repositories/statsRepository.js'
 import { supportService } from '../services/supportService.js'
 import { HttpError } from '../errors/httpError.js'
 import { sendCsv } from '../utils/csv.js'
@@ -65,9 +66,9 @@ export const adminController = {
   // --- Orders ----------------------------------------------------------------
   async listOrders(req: Request, res: Response) {
     const filter = orderFilter.parse(req.query)
-    const page = await orderService.search(filter)
+    const [page, summary] = await Promise.all([orderService.search(filter), statsRepository.ordersSummary()])
     // `orders` kept for older clients.
-    res.json({ ...page, orders: page.items })
+    res.json({ ...page, orders: page.items, summary })
   },
 
   async orderDetail(req: Request, res: Response) {
@@ -185,7 +186,8 @@ export const adminController = {
       role: emptyToUndefined(z.enum(['admin', 'customer'])),
       status: emptyToUndefined(z.enum(['active', 'suspended'])),
     }).parse(req.query)
-    res.json(await adminService.users(filter))
+    const [page, summary] = await Promise.all([adminService.users(filter), statsRepository.customersSummary()])
+    res.json({ ...page, summary })
   },
 
   async userDetail(req: Request, res: Response) {
@@ -212,7 +214,8 @@ export const adminController = {
   // --- Support ---------------------------------------------------------------
   async listTickets(req: Request, res: Response) {
     const filter = pageQuery.extend({ status: emptyToUndefined(ticketStatus), q: searchText }).parse(req.query)
-    res.json(await supportService.search(filter))
+    const [page, summary] = await Promise.all([supportService.search(filter), statsRepository.supportSummary()])
+    res.json({ ...page, summary })
   },
 
   async ticketDetail(req: Request, res: Response) {
@@ -238,7 +241,8 @@ export const adminController = {
       provider: emptyToUndefined(z.enum(['Bakong', 'Stripe', 'Telegram'])),
       q: searchText,
     }).parse(req.query)
-    res.json(await adminService.payments(filter))
+    const [page, summary] = await Promise.all([adminService.payments(filter), statsRepository.paymentsSummary()])
+    res.json({ ...page, summary })
   },
 
   async listNotifications(req: Request, res: Response) {
