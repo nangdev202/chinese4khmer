@@ -1,5 +1,5 @@
 /** Admin API response shapes (mirror backend/src/repositories/* and services/adminService.ts). */
-import type { PaymentMethod, StoreOrder } from './store'
+import type { PaymentMethod, StoreOrder, WalletAccount } from './store'
 
 export type Paged<T> = { items: T[]; total: number; page: number; pageSize: number }
 
@@ -14,6 +14,18 @@ export type DashboardStats = {
   paymentMethods: { method: PaymentMethod | string; orders: number; revenue: number }[]
   topProducts: { productId: string; name: string; sold: number; revenue: number }[]
   recentOrders: StoreOrder[]
+  inventory?: InventorySummary
+}
+
+export type BalanceOverview = {
+  sales: { amount: number; currency: 'USD' }
+  providers: {
+    stripe:
+      | { status: 'available'; currencies: { currency: string; available: number; pending: number }[] }
+      | { status: 'unconfigured' | 'unavailable'; currencies: []; message?: string }
+    bakong: { status: 'unsupported'; message: string }
+    telegram: { status: 'unsupported'; message: string }
+  }
 }
 
 export type OrderLine = {
@@ -77,6 +89,8 @@ export type AdminUser = {
   createdAt: string
 }
 
+export type AdminUserDetail = { user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }
+
 export type AdminOrderDetail = {
   order: StoreOrder & { userId: string }
   items: OrderLine[]
@@ -99,11 +113,60 @@ export type AdminProduct = {
   sourceUrl?: string
   isActive: boolean
   managedBy: 'seed' | 'admin'
+  stockMode: StockMode
+  stock: number
+  stockLevel: StockLevel
   sold: number
   updatedAt: string
 }
 
-export type ProductInput = Omit<AdminProduct, 'managedBy' | 'sold' | 'updatedAt'>
+export type ProductInput = Omit<AdminProduct, 'managedBy' | 'sold' | 'updatedAt' | 'stockMode' | 'stock' | 'stockLevel'>
+
+/** unlimited = not tracked; count = a number you maintain; codes = a pool of codes delivered automatically. */
+export type StockMode = 'unlimited' | 'count' | 'codes'
+export type StockLevel = 'unlimited' | 'ok' | 'low' | 'out'
+
+export type InventoryItem = {
+  id: string
+  name: string
+  category: string
+  isActive: boolean
+  stockMode: StockMode
+  stock: number
+  lowStockThreshold: number
+  level: StockLevel
+  sold30d: number
+  updatedAt: string
+}
+
+export type InventorySummary = { tracked: number; low: number; out: number }
+
+export type StockMovement = {
+  id: string
+  delta: number
+  stockAfter: number
+  reason: string
+  orderId?: string
+  actorName?: string
+  note?: string
+  createdAt: string
+}
+
+export type ProductCode = {
+  id: string
+  preview: string
+  status: 'available' | 'delivered' | 'void'
+  orderId?: string
+  createdAt: string
+  usedAt?: string
+}
+
+export type InventoryDetail = {
+  item: InventoryItem
+  movements: StockMovement[]
+  codes: ProductCode[]
+  codeCounts: Partial<Record<ProductCode['status'], number>>
+}
 
 export type TicketStatus = 'Open' | 'Answered' | 'Closed'
 
@@ -197,6 +260,10 @@ export type StoreSettings = {
   announcementKm: string
   orderingEnabled: boolean
   orderingPausedMessage: string
+  methodKhqr: boolean
+  methodCard: boolean
+  methodTelegram: boolean
+  methodWallet: boolean
   updatedAt?: string
 }
 

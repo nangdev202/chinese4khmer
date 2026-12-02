@@ -1,4 +1,6 @@
-import { ShieldCheck, Users } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { ShieldCheck, Users, Wallet } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
@@ -7,44 +9,58 @@ import { NotesPanel } from '../../components/panel/NotesPanel'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState, StatCard } from '../../components/panel/PanelState'
-import { SearchBox } from '../../components/panel/SearchBox'
+import { FilterBar } from '../../components/panel/FilterBar'
+import { RefreshButton } from '../../components/panel/RefreshButton'
+import { SortHeader } from '../../components/panel/SortHeader'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import { formatAmount, formatDate, formatDateTime, timeAgo } from '../../utils/format'
 import { methodName } from './adminLabels'
 
-const FILTERS = ['q', 'role', 'status'] as const
+const FILTERS = ['q', 'role', 'status', 'sort', 'pageSize'] as const
 const PAGE_SIZE = 20
 
 export function AdminCustomersPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
-  const query = { q: filters.q, role: filters.role, status: filters.status, page: filters.page, pageSize: PAGE_SIZE }
+  const query = { q: filters.q, role: filters.role, status: filters.status, sort: filters.sort, page: filters.page, pageSize: Number(filters.pageSize) || PAGE_SIZE }
+  const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.users(query), JSON.stringify(query))
 
   return (
     <>
-      <PanelHeader actions={<ExportButton kind="customers" query={query} />} description="Accounts, spending and access." title="Customers" />
-      <div className="panel-toolbar">
-        <SearchBox onChange={(q) => setFilters({ q })} placeholder="Search name, email or ID" value={filters.q} />
-        <select aria-label="Role" className="panel-select" onChange={(event) => setFilters({ role: event.target.value })} value={filters.role}>
-          <option value="">All roles</option>
-          <option value="customer">Customers</option>
-          <option value="admin">Administrators</option>
-        </select>
-        <select aria-label="Account status" className="panel-select" onChange={(event) => setFilters({ status: event.target.value })} value={filters.status}>
-          <option value="">Any status</option>
-          <option value="active">Active</option>
-          <option value="suspended">Suspended</option>
-        </select>
-      </div>
+      <PanelHeader
+        actions={<><RefreshButton loading={loading} onRefresh={reload} /><ExportButton kind="customers" query={query} /></>}
+        description="Accounts, spending and access."
+        title="Customers"
+      />
+      <FilterBar
+        noun="account"
+        onChange={setFilters}
+        search={{ placeholder: 'Search name, email or ID' }}
+        selects={[
+          { key: 'role', label: 'Role', allLabel: 'Any', options: [{ value: 'customer', label: 'Customers' }, { value: 'admin', label: 'Administrators' }] },
+          { key: 'status', label: 'Status', allLabel: 'Any', options: [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }] },
+        ]}
+        total={data?.total}
+        values={filters}
+      />
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
           <section className={`panel-card panel-card-flush${loading ? ' is-refreshing' : ''}`}>
             {data.items.length ? (
               <div className="panel-table-wrap">
                 <table className="panel-table">
-                  <thead><tr><th>Customer</th><th>Sign-in</th><th className="num">Orders</th><th className="num">Paid</th><th>Status</th><th>Joined</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <SortHeader field="name" first="asc" label="Customer" {...sortProps} />
+                      <th>Sign-in</th>
+                      <SortHeader field="orderCount" label="Orders" numeric {...sortProps} />
+                      <SortHeader field="paidTotal" label="Paid" numeric {...sortProps} />
+                      <th>Status</th>
+                      <SortHeader field="createdAt" label="Joined" {...sortProps} />
+                    </tr>
+                  </thead>
                   <tbody>
                     {data.items.map((user) => (
                       <tr key={user.id}>
@@ -63,7 +79,7 @@ export function AdminCustomersPage() {
                 </table>
               </div>
             ) : <EmptyState icon={<Users size={20} />} title="No accounts match these filters" />}
-            <Pagination onPage={(page) => setFilters({ page })} page={data.page} pageSize={data.pageSize} total={data.total} />
+            <Pagination onPage={(page) => setFilters({ page })} onPageSize={(pageSize) => setFilters({ pageSize })} page={data.page} pageSize={data.pageSize} total={data.total} />
           </section>
         )}
       </PanelState>
@@ -76,6 +92,8 @@ export function AdminCustomerDetailPage() {
   const { customer: me } = useSession()
   const { data, loading, error, reload, setData } = useAsync(() => adminApi.user(userId), userId)
   const action = useAction()
+  const [walletAmount, setWalletAmount] = useState('')
+  const [walletDescription, setWalletDescription] = useState('')
   const user = data?.user
   const isMe = me?.id === userId
 
@@ -83,6 +101,22 @@ export function AdminCustomerDetailPage() {
     if (!window.confirm(confirmText)) return
     const updated = await action.run(() => adminApi.updateUser(userId, changes))
     if (updated) setData(updated)
+  }
+
+  async function adjustWallet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const amount = Number(walletAmount)
+    if (!Number.isFinite(amount) || amount === 0 || Math.round(amount * 100) !== amount * 100) {
+      action.setError('Enter a non-zero adjustment in whole cents.')
+      return
+    }
+    if (!window.confirm(`${amount > 0 ? 'Add' : 'Deduct'} ${formatAmount(Math.abs(amount))} ${amount > 0 ? 'to' : 'from'} ${user?.name}'s wallet?`)) return
+    const updated = await action.run(() => adminApi.adjustWallet(userId, { amount, description: walletDescription.trim() }))
+    if (updated) {
+      setData(updated)
+      setWalletAmount('')
+      setWalletDescription('')
+    }
   }
 
   return (
@@ -96,9 +130,10 @@ export function AdminCustomerDetailPage() {
         {data && user && (
           <div className="panel-detail">
             <div className="panel-detail-main">
-              <section className="panel-stats panel-stats-3">
+              <section className="panel-stats panel-stats-4">
                 <StatCard label="Orders" value={user.orderCount} />
                 <StatCard label="Paid total" value={formatAmount(user.paidTotal)} />
+                <StatCard label="Wallet balance" value={formatAmount(data.wallet.balance)} />
                 <StatCard label="Last order" value={timeAgo(user.lastOrderAt)} />
               </section>
               <section className="panel-card panel-card-flush">
@@ -114,7 +149,7 @@ export function AdminCustomerDetailPage() {
                         {data.orders.map((order) => (
                           <tr key={order.id}>
                             <td><Link className="panel-row-link" to={`/admin/orders/${order.id}`}>#{order.id}</Link></td>
-                            <td>{methodName(order.paymentMethod)}</td>
+                            <td>{order.orderType === 'wallet_topup' ? 'Wallet top-up' : methodName(order.paymentMethod)}</td>
                             <td><StatusBadge status={order.status} /></td>
                             <td className="num">{formatAmount(order.total)}</td>
                             <td>{formatDateTime(order.createdAt)}</td>
@@ -127,6 +162,49 @@ export function AdminCustomerDetailPage() {
               </section>
             </div>
             <aside className="panel-detail-side">
+              <section className="panel-card">
+                <h2><Wallet size={16} aria-hidden="true" /> Wallet</h2>
+                <p className="wallet-admin-balance">{formatAmount(data.wallet.balance)}</p>
+                <form className="admin-wallet-adjustment" onSubmit={(event) => void adjustWallet(event)}>
+                  <label className="form-field">
+                    <span>Adjustment (USD; negative to deduct)</span>
+                    <input
+                      className="panel-input"
+                      onChange={(event) => setWalletAmount(event.target.value)}
+                      required
+                      step="0.01"
+                      type="number"
+                      value={walletAmount}
+                    />
+                  </label>
+                  <label className="form-field">
+                    <span>Reason</span>
+                    <input
+                      className="panel-input"
+                      maxLength={255}
+                      onChange={(event) => setWalletDescription(event.target.value)}
+                      required
+                      value={walletDescription}
+                    />
+                  </label>
+                  <button className="panel-button panel-button-primary" disabled={action.pending} type="submit">
+                    Apply adjustment
+                  </button>
+                </form>
+                {action.error && <p className="form-error" role="alert">{action.error}</p>}
+                {data.wallet.entries.length ? (
+                  <ul className="wallet-admin-ledger">
+                    {data.wallet.entries.slice(0, 5).map((entry) => (
+                      <li key={entry.id}>
+                        <span>{entry.description}</span>
+                        <b className={entry.amount < 0 ? 'wallet-entry-negative' : 'wallet-entry-positive'}>
+                          {entry.amount < 0 ? '−' : '+'}{formatAmount(Math.abs(entry.amount))}
+                        </b>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="panel-muted">No wallet activity.</p>}
+              </section>
               <section className="panel-card">
                 <h2>Account</h2>
                 <dl className="panel-dl">

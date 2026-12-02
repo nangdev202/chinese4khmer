@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
-import { iso, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
 
 /** A payment attempt as shown in the admin panel (read-only view of payment_transactions). */
 export type Transaction = {
@@ -114,7 +114,7 @@ export const transactionRepository = {
     const [rows] = await pool.query<TransactionRow[]>(
       `SELECT ${COLUMNS}, o.name AS customerName, o.email AS customerEmail
        FROM payment_transactions t JOIN orders o ON o.id = t.orderId
-       ${where} ORDER BY t.createdAt DESC, t.id DESC LIMIT ? OFFSET ?`,
+       ${where} ${orderBy(filter.sort, { createdAt: 't.createdAt', amount: "(CASE WHEN t.currency = 'KHR' THEN t.amount / NULLIF(t.exchangeRate, 0) ELSE t.amount END)", status: 't.status', orderId: 't.orderId' }, 't.createdAt DESC, t.id DESC', 't.id DESC')} LIMIT ? OFFSET ?`,
       [...values, limit, offset],
     )
     const [count] = await pool.query<(RowDataPacket & { total: number })[]>(

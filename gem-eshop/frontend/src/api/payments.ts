@@ -41,6 +41,8 @@ export type PaymentsConfig = {
     khqr: BakongPublicConfig
     card: { enabled: boolean; currency: string }
     telegram: { enabled: boolean; currency: 'XTR' | 'USD'; starsPerUsd?: number }
+    /** Missing on older APIs: treat as enabled. */
+    wallet?: { enabled: boolean }
   }
 }
 

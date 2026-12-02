@@ -20,6 +20,7 @@ import { BrandLogo } from '../ui/BrandLogo'
 import type { Category, StoreCustomer } from '../../types/store'
 import { useLanguage } from '../../i18n'
 import { ApiRequestError } from '../../api'
+import { useStoreSettings } from '../../hooks/useStoreSettings'
 
 type StoreHeaderProps = {
   cartCount: number
@@ -48,6 +49,7 @@ export function StoreHeader({
   const [logoutError, setLogoutError] = useState('')
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const { language, setLanguage, t } = useLanguage()
+  const storeSettings = useStoreSettings()
 
   async function handleLogout() {
     if (logoutPending) return
@@ -100,7 +102,7 @@ export function StoreHeader({
   return (
     <>
       <div className="announcement">
-        <span><Sparkles size={13} /> {t('announcement')}</span>
+        <span><Sparkles size={13} /> {storeSettings?.announcement?.[language] || t('announcement')}</span>
         <a href="#how-it-works">{t('learnHow')} <ArrowRight size={13} /></a>
       </div>
       <header className="site-header">

@@ -1,6 +1,6 @@
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
-import type { EventSource, PaymentMethod } from '../types/payments.js'
+import type { EventSource, OrderPaymentMethod } from '../types/payments.js'
 import { pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
 
 export type OrderEventInput = {
@@ -8,7 +8,7 @@ export type OrderEventInput = {
   type: string
   fromStatus?: string | null
   toStatus?: string | null
-  paymentMethod?: PaymentMethod | null
+  paymentMethod?: OrderPaymentMethod | null
   amount?: number | null
   currency?: string | null
   source: EventSource

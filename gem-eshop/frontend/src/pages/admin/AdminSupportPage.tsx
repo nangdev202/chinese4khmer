@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { LifeBuoy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
@@ -5,13 +6,14 @@ import { MessageThread, ReplyBox } from '../../components/panel/MessageThread'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
-import { SearchBox } from '../../components/panel/SearchBox'
+import { FilterBar } from '../../components/panel/FilterBar'
+import { RefreshButton } from '../../components/panel/RefreshButton'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import { formatDateTime, timeAgo } from '../../utils/format'
 
-const FILTERS = ['status', 'q'] as const
+const FILTERS = ['status', 'q', 'pageSize'] as const
 const STATUS_TABS = [
   { value: '', label: 'All' },
   { value: 'Open', label: 'Open' },
@@ -21,20 +23,24 @@ const STATUS_TABS = [
 
 export function AdminSupportPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
-  const query = { status: filters.status, q: filters.q, page: filters.page, pageSize: 20 }
+  const query = { status: filters.status, q: filters.q, page: filters.page, pageSize: Number(filters.pageSize) || 20 }
   const { data, loading, error, reload } = useAsync(() => adminApi.tickets(query), JSON.stringify(query))
 
   return (
     <>
-      <PanelHeader description="Open tickets need a reply. Customers see your answers in their account." title="Support" />
-      <div className="panel-toolbar">
-        <div className="panel-segmented" role="group" aria-label="Ticket status">
-          {STATUS_TABS.map((tab) => (
-            <button aria-pressed={filters.status === tab.value} key={tab.label} onClick={() => setFilters({ status: tab.value })} type="button">{tab.label}</button>
-          ))}
-        </div>
-        <SearchBox onChange={(q) => setFilters({ q })} placeholder="Search subject, email or #" value={filters.q} />
-      </div>
+      <PanelHeader
+        actions={<RefreshButton autoKey="support" loading={loading} onRefresh={reload} />}
+        description="Open tickets need a reply. Customers see your answers in their account."
+        title="Support"
+      />
+      <FilterBar
+        noun="ticket"
+        onChange={setFilters}
+        search={{ placeholder: 'Search subject, email or #' }}
+        tabs={{ key: 'status', label: 'Ticket status', options: STATUS_TABS }}
+        total={data?.total}
+        values={filters}
+      />
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
           <section className={`panel-card panel-card-flush${loading ? ' is-refreshing' : ''}`}>
@@ -56,7 +62,7 @@ export function AdminSupportPage() {
                 ))}
               </ul>
             ) : <EmptyState icon={<LifeBuoy size={20} />} title="No tickets here" />}
-            <Pagination onPage={(page) => setFilters({ page })} page={data.page} pageSize={data.pageSize} total={data.total} />
+            <Pagination onPage={(page) => setFilters({ page })} onPageSize={(pageSize) => setFilters({ pageSize })} page={data.page} pageSize={data.pageSize} total={data.total} />
           </section>
         )}
       </PanelState>
@@ -69,6 +75,14 @@ export function AdminTicketPage() {
   const { data, loading, error, reload, setData } = useAsync(() => adminApi.ticket(ticketId), ticketId)
   const action = useAction()
   const ticket = data?.ticket
+
+  useEffect(() => {
+    if (loading || action.pending) return
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reload()
+    }, 5000)
+    return () => window.clearInterval(interval)
+  }, [action.pending, loading, reload])
 
   async function reply(body: string, close = false) {
     const thread = await action.run(() => adminApi.replyTicket(ticketId, body, close))

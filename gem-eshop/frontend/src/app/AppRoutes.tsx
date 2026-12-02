@@ -1,12 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { authApi, ordersApi, paymentsApi } from '../api'
+import { authApi, ordersApi, paymentsApi, walletApi } from '../api'
 import { PageLoading } from '../components/ui/PageLoading'
 import { preferredPaymentCurrency } from '../hooks/useBakongPayment'
 import { useCart } from '../hooks/useCart'
 import { SessionContext } from './sessionContext'
-import type { CartItem, PaymentMethod, StoreCustomer, StoreOrder } from '../types/store'
+import type { CartItem, OrderPaymentMethod, PaymentMethod, StoreCustomer, StoreOrder } from '../types/store'
 
 /** Each page is its own chunk, loaded on first visit. */
 // oxlint-disable-next-line typescript/no-explicit-any -- ComponentType<any> is React's own constraint for lazy()
@@ -45,6 +45,8 @@ const AdminPaymentsPage = lazyPage(() => import('../pages/admin/AdminPaymentsPag
 const AdminSettingsPage = lazyPage(() => import('../pages/admin/AdminSettingsPage'), 'AdminSettingsPage')
 const AdminFulfillmentPage = lazyPage(() => import('../pages/admin/AdminFulfillmentPage'), 'AdminFulfillmentPage')
 const AdminActivityPage = lazyPage(() => import('../pages/admin/AdminActivityPage'), 'AdminActivityPage')
+const AdminInventoryPage = lazyPage(() => import('../pages/admin/AdminInventoryPage'), 'AdminInventoryPage')
+const AdminInventoryDetailPage = lazyPage(() => import('../pages/admin/AdminInventoryPage'), 'AdminInventoryDetailPage')
 
 /** Old URLs (/orders, /profile, /wishlist) now live in the account panel; keep links working. */
 function RedirectTo({ to }: { to: string }) {
@@ -95,10 +97,12 @@ export function AppRoutes() {
    * Creates the order, then starts payment with the chosen method: a KHQR is generated right away,
    * card payments redirect to Stripe Checkout, Telegram gets an invoice link to open.
    */
-  async function placeOrder(name: string, email: string, orderItems: CartItem[], method: PaymentMethod) {
-    const order = await ordersApi.create({ name, email }, orderItems, method)
-    setOrders((existingOrders) => [order, ...existingOrders])
-    cart.clear()
+  function rememberOrder(order: StoreOrder) {
+    setOrders((current) => [order, ...current.filter(({ id }) => id !== order.id)])
+  }
+
+  async function startPayment(order: StoreOrder, method: OrderPaymentMethod) {
+    if (method === 'wallet') return order
     try {
       if (method === 'card') {
         const { url } = await paymentsApi.stripeCheckout(order.id)
@@ -121,7 +125,21 @@ export function AppRoutes() {
       order.paymentError = error instanceof Error ? error.message : 'Payment could not be started'
       if (method === 'card') navigate(`/account/orders?created=${encodeURIComponent(order.id)}`)
     }
+    rememberOrder(order)
     return order
+  }
+
+  async function placeOrder(name: string, email: string, orderItems: CartItem[], method: OrderPaymentMethod) {
+    const order = await ordersApi.create({ name, email }, orderItems, method)
+    rememberOrder(order)
+    cart.clear()
+    return startPayment(order, method)
+  }
+
+  async function createWalletTopup(amount: number, method: PaymentMethod) {
+    const order = await walletApi.createTopup(amount, method)
+    rememberOrder(order)
+    return startPayment(order, method)
   }
 
   const logout = useCallback(async () => {
@@ -179,7 +197,16 @@ export function AppRoutes() {
         <Route element={<HelpPage />} path="/help" />
 
         <Route element={<AccountLayout />} path="/account">
-          <Route element={<AccountDashboardPage orders={orders} />} index />
+          <Route
+            element={
+              <AccountDashboardPage
+                onCreateTopup={createWalletTopup}
+                onPaymentStatusChange={updateOrderPaymentStatus}
+                orders={orders}
+              />
+            }
+            index
+          />
           <Route element={<AccountOrdersPage onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders" />
           <Route element={<AccountOrderDetailPage onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders/:orderId" />
           <Route element={<AccountWishlistPage />} path="wishlist" />
@@ -204,6 +231,8 @@ export function AppRoutes() {
           <Route element={<AdminSettingsPage />} path="settings" />
           <Route element={<AdminFulfillmentPage />} path="fulfillment" />
           <Route element={<AdminActivityPage />} path="activity" />
+          <Route element={<AdminInventoryPage />} path="inventory" />
+          <Route element={<AdminInventoryDetailPage />} path="inventory/:productId" />
         </Route>
         <Route element={<NotFoundPage />} path="*" />
       </Routes>

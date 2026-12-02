@@ -14,30 +14,40 @@ function dayKey(value: unknown) {
   return String(value).slice(0, 10)
 }
 
-/** Aggregates for the admin dashboard. Revenue counts paid orders only, in USD. */
+/** Aggregates for the admin dashboard. Net sales are paid purchase orders less recorded USD refunds. */
 export const statsRepository = {
   async dashboard(days: number) {
     const pool = await getMySQLPool()
 
     const [[totals]] = await pool.query<Row[]>(`
       SELECT
-        COALESCE(SUM(CASE WHEN status = 'Paid' THEN total END), 0) AS revenueAll,
-        COALESCE(SUM(CASE WHEN status = 'Paid' AND COALESCE(paidAt, createdAt) >= CURDATE() THEN total END), 0) AS revenueToday,
-        COALESCE(SUM(CASE WHEN status = 'Paid' AND COALESCE(paidAt, createdAt) >= CURDATE() - INTERVAL 6 DAY THEN total END), 0) AS revenue7d,
-        COALESCE(SUM(CASE WHEN status = 'Paid' AND COALESCE(paidAt, createdAt) >= CURDATE() - INTERVAL 29 DAY THEN total END), 0) AS revenue30d,
-        COUNT(*) AS ordersAll,
-        COALESCE(SUM(createdAt >= CURDATE()), 0) AS ordersToday,
-        COALESCE(SUM(status = 'Paid'), 0) AS paidOrders,
-        COALESCE(SUM(status = 'Awaiting payment'), 0) AS awaitingOrders,
-        COALESCE(SUM(status = 'Failed'), 0) AS failedOrders
-      FROM orders
+        COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase' THEN o.total - COALESCE(r.refunded, 0) END), 0) AS revenueAll,
+        COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase' AND COALESCE(o.paidAt, o.createdAt) >= CURDATE() THEN o.total - COALESCE(r.refunded, 0) END), 0) AS revenueToday,
+        COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase' AND COALESCE(o.paidAt, o.createdAt) >= CURDATE() - INTERVAL 6 DAY THEN o.total - COALESCE(r.refunded, 0) END), 0) AS revenue7d,
+        COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase' AND COALESCE(o.paidAt, o.createdAt) >= CURDATE() - INTERVAL 29 DAY THEN o.total - COALESCE(r.refunded, 0) END), 0) AS revenue30d,
+        COALESCE(SUM(o.orderType = 'purchase'), 0) AS ordersAll,
+        COALESCE(SUM(o.orderType = 'purchase' AND o.createdAt >= CURDATE()), 0) AS ordersToday,
+        COALESCE(SUM(o.orderType = 'purchase' AND o.status = 'Paid'), 0) AS paidOrders,
+        COALESCE(SUM(o.orderType = 'purchase' AND o.status = 'Awaiting payment'), 0) AS awaitingOrders,
+        COALESCE(SUM(o.orderType = 'purchase' AND o.status = 'Failed'), 0) AS failedOrders
+      FROM orders o
+      LEFT JOIN (
+        SELECT orderId, SUM(amount) AS refunded
+        FROM payment_refunds WHERE currency = 'USD' GROUP BY orderId
+      ) r ON r.orderId = o.id
     `)
 
     const [daily] = await pool.query<Row[]>(
-      `SELECT DATE(createdAt) AS day, COUNT(*) AS orders,
-              COALESCE(SUM(CASE WHEN status = 'Paid' THEN total END), 0) AS revenue
-       FROM orders WHERE createdAt >= CURDATE() - INTERVAL ? DAY
-       GROUP BY DATE(createdAt) ORDER BY day`,
+      `SELECT DATE(o.createdAt) AS day, COUNT(*) AS orders,
+              COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase'
+                THEN o.total - COALESCE(r.refunded, 0) END), 0) AS revenue
+       FROM orders o
+       LEFT JOIN (
+         SELECT orderId, SUM(amount) AS refunded
+         FROM payment_refunds WHERE currency = 'USD' GROUP BY orderId
+       ) r ON r.orderId = o.id
+       WHERE o.orderType = 'purchase' AND o.createdAt >= CURDATE() - INTERVAL ? DAY
+       GROUP BY DATE(o.createdAt) ORDER BY day`,
       [days - 1],
     )
     // Fill missing days so the chart has one bar per day.
@@ -52,8 +62,15 @@ export const statsRepository = {
     })
 
     const [methods] = await pool.query<Row[]>(`
-      SELECT COALESCE(paymentMethod, 'khqr') AS method, COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue
-      FROM orders WHERE status = 'Paid' GROUP BY COALESCE(paymentMethod, 'khqr') ORDER BY revenue DESC
+      SELECT COALESCE(o.paymentMethod, 'khqr') AS method, COUNT(*) AS orders,
+             COALESCE(SUM(o.total - COALESCE(r.refunded, 0)), 0) AS revenue
+      FROM orders o
+      LEFT JOIN (
+        SELECT orderId, SUM(amount) AS refunded
+        FROM payment_refunds WHERE currency = 'USD' GROUP BY orderId
+      ) r ON r.orderId = o.id
+      WHERE o.status = 'Paid' AND o.orderType = 'purchase'
+      GROUP BY COALESCE(o.paymentMethod, 'khqr') ORDER BY revenue DESC
     `)
 
     const [topProducts] = await pool.query<Row[]>(`
@@ -111,5 +128,19 @@ export const statsRepository = {
         revenue: num(row.revenue),
       })),
     }
+  },
+
+  async salesBalance() {
+    const pool = await getMySQLPool()
+    const [[row]] = await pool.query<Row[]>(`
+      SELECT COALESCE(SUM(o.total - COALESCE(r.refunded, 0)), 0) AS balance
+      FROM orders o
+      LEFT JOIN (
+        SELECT orderId, SUM(amount) AS refunded
+        FROM payment_refunds WHERE currency = 'USD' GROUP BY orderId
+      ) r ON r.orderId = o.id
+      WHERE o.status = 'Paid' AND o.orderType = 'purchase'
+    `)
+    return { amount: num(row?.balance), currency: 'USD' as const }
   },
 }

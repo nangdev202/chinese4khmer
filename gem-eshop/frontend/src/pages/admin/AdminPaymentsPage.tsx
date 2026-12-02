@@ -1,47 +1,64 @@
 import { CreditCard } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
+import { BalanceSummary } from '../../components/panel/BalanceSummary'
 import { ExportButton } from '../../components/panel/ExportButton'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
-import { SearchBox } from '../../components/panel/SearchBox'
+import { FilterBar } from '../../components/panel/FilterBar'
+import { RefreshButton } from '../../components/panel/RefreshButton'
+import { SortHeader } from '../../components/panel/SortHeader'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import { formatAmount, formatDateTime } from '../../utils/format'
 
-const FILTERS = ['status', 'provider', 'q'] as const
+const FILTERS = ['status', 'provider', 'q', 'sort', 'pageSize'] as const
 
 /** Every payment attempt across providers (one per QR, Stripe session or Telegram invoice). */
 export function AdminPaymentsPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
-  const query = { status: filters.status, provider: filters.provider, q: filters.q, page: filters.page, pageSize: 25 }
+  const query = { status: filters.status, provider: filters.provider, q: filters.q, sort: filters.sort, page: filters.page, pageSize: Number(filters.pageSize) || 25 }
+  const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.payments(query), JSON.stringify(query))
+  const balances = useAsync(() => adminApi.balances(), 'admin-balances')
 
   return (
     <>
-      <PanelHeader actions={<ExportButton kind="payments" query={query} />} description="Each QR, card checkout and Telegram invoice is one attempt. The first confirmed attempt pays the order." title="Payments" />
-      <div className="panel-toolbar">
-        <SearchBox onChange={(q) => setFilters({ q })} placeholder="Order #, email, transaction or payer account" value={filters.q} />
-        <select aria-label="Status" className="panel-select" onChange={(event) => setFilters({ status: event.target.value })} value={filters.status}>
-          <option value="">All statuses</option>
-          {['Pending', 'Paid', 'Failed', 'Expired'].map((status) => <option key={status} value={status}>{status}</option>)}
-        </select>
-        <select aria-label="Provider" className="panel-select" onChange={(event) => setFilters({ provider: event.target.value })} value={filters.provider}>
-          <option value="">All providers</option>
-          <option value="Bakong">Bakong KHQR</option>
-          <option value="Stripe">Stripe</option>
-          <option value="Telegram">Telegram</option>
-        </select>
-      </div>
+      <PanelHeader
+        actions={<><RefreshButton loading={loading} onRefresh={() => { reload(); balances.reload() }} /><ExportButton kind="payments" query={query} /></>}
+        description="Each QR, card checkout and Telegram invoice is one attempt. The first confirmed attempt pays the order."
+        title="Payments"
+      />
+      <BalanceSummary balances={balances.data} error={balances.error} loading={balances.loading} />
+      <FilterBar
+        noun="payment attempt"
+        onChange={setFilters}
+        search={{ placeholder: 'Order #, email, transaction or payer account' }}
+        selects={[
+          { key: 'status', label: 'Status', allLabel: 'Any', options: ['Pending', 'Paid', 'Failed', 'Expired'].map((status) => ({ value: status, label: status })) },
+          { key: 'provider', label: 'Provider', allLabel: 'Any', options: [{ value: 'Bakong', label: 'Bakong KHQR' }, { value: 'Stripe', label: 'Stripe' }, { value: 'Telegram', label: 'Telegram' }] },
+        ]}
+        total={data?.total}
+        values={filters}
+      />
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
           <section className={`panel-card panel-card-flush${loading ? ' is-refreshing' : ''}`}>
             {data.items.length ? (
               <div className="panel-table-wrap">
                 <table className="panel-table">
-                  <thead><tr><th>Order</th><th>Provider</th><th className="num">Amount</th><th>Status</th><th>Transaction</th><th>Created</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <SortHeader field="orderId" label="Order" {...sortProps} />
+                      <th>Provider</th>
+                      <SortHeader field="amount" label="Amount" numeric {...sortProps} />
+                      <SortHeader field="status" first="asc" label="Status" {...sortProps} />
+                      <th>Transaction</th>
+                      <SortHeader field="createdAt" label="Created" {...sortProps} />
+                    </tr>
+                  </thead>
                   <tbody>
                     {data.items.map((payment) => (
                       <tr key={payment.id}>
@@ -66,7 +83,7 @@ export function AdminPaymentsPage() {
                 </table>
               </div>
             ) : <EmptyState icon={<CreditCard size={20} />} title="No payment attempts match these filters" />}
-            <Pagination onPage={(page) => setFilters({ page })} page={data.page} pageSize={data.pageSize} total={data.total} />
+            <Pagination onPage={(page) => setFilters({ page })} onPageSize={(pageSize) => setFilters({ pageSize })} page={data.page} pageSize={data.pageSize} total={data.total} />
           </section>
         )}
       </PanelState>

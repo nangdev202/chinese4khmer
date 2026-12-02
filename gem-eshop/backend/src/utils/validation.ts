@@ -7,6 +7,8 @@ export const idSchema = z.string().regex(/^[1-9]\d{0,15}$/, 'Invalid ID')
 export const pageQuery = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  /** "field:asc" or "field:desc"; each list maps allowed fields to columns (see orderBy). */
+  sort: z.string().regex(/^[a-zA-Z0-9]{1,30}:(asc|desc)$/).optional().or(z.literal('').transform(() => undefined)),
 })
 
 export type PageRequest = z.infer<typeof pageQuery>
@@ -16,6 +18,18 @@ export type Paged<T> = { items: T[]; total: number; page: number; pageSize: numb
 
 /** Optional trimmed search text; empty strings become undefined. */
 export const searchText = z.string().trim().max(100).optional().transform((value) => value || undefined)
+
+/**
+ * ORDER BY for a `sort` request. Only fields in `columns` are accepted (they map to trusted SQL),
+ * so user input never reaches the query; anything else falls back to `fallback`.
+ * `tieBreak` keeps paging stable when values repeat.
+ */
+export function orderBy(sort: string | undefined, columns: Record<string, string>, fallback: string, tieBreak = '') {
+  const [field, direction] = sort?.split(':') ?? []
+  const column = field ? columns[field] : undefined
+  if (!column) return `ORDER BY ${fallback}`
+  return `ORDER BY ${column} ${direction === 'asc' ? 'ASC' : 'DESC'}${tieBreak ? `, ${tieBreak}` : ''}`
+}
 
 /** LIMIT/OFFSET for a page request. */
 export function pageWindow({ page, pageSize }: PageRequest) {

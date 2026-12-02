@@ -1,20 +1,24 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, CreditCard, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CreditCard, PauseCircle, Send, ShieldCheck, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AccountPageFrame } from '../components/layout/AccountPageFrame'
 import { OrderPaymentPanel } from '../components/features/OrderPaymentPanel'
 import { usePaymentsConfig } from '../hooks/usePaymentsConfig'
+import { useStoreSettings } from '../hooks/useStoreSettings'
 import type { CartItem, PaymentMethod, StoreCustomer, StoreOrder } from '../types/store'
 import { useLanguage } from '../i18n'
 import { formatPrice } from '../utils/formatPrice'
 import { cartItemPrice } from '../utils/productOptions'
+import { useAsync } from '../hooks/useAsync'
+import { walletApi } from '../api'
+import type { OrderPaymentMethod } from '../types/store'
 
 type CheckoutPageProps = {
   items: CartItem[]
   customer: StoreCustomer | null
   onPaymentStatusChange: (orderId: string, status: StoreOrder['status']) => void
-  onPlaceOrder: (name: string, email: string, items: CartItem[], method: PaymentMethod) => Promise<StoreOrder>
+  onPlaceOrder: (name: string, email: string, items: CartItem[], method: OrderPaymentMethod) => Promise<StoreOrder>
 }
 
 type DeliveryDetails = {
@@ -42,11 +46,24 @@ export function CheckoutPage({
   )
   const [deliveryError, setDeliveryError] = useState('')
   const [placedOrder, setPlacedOrder] = useState<StoreOrder | null>(null)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('khqr')
+  const [chosenMethod, setPaymentMethod] = useState<OrderPaymentMethod>('khqr')
   const [placing, setPlacing] = useState(false)
   const paymentsConfig = usePaymentsConfig()
+  const wallet = useAsync(
+    () => customer ? walletApi.account() : Promise.resolve(null),
+    customer?.id ?? 'signed-out',
+  )
+  const storeSettings = useStoreSettings()
+  const orderingPaused = storeSettings?.ordering.enabled === false
   const methodEnabled = (method: PaymentMethod) =>
     method === 'khqr' ? paymentsConfig?.methods.khqr.enabled ?? true : Boolean(paymentsConfig?.methods[method].enabled)
+  const walletOffered = Boolean(customer) && paymentsConfig?.methods.wallet?.enabled !== false
+  // If the admin switched the chosen method off, fall back to the first one still offered.
+  const offered: OrderPaymentMethod[] = [
+    ...(['khqr', 'card', 'telegram'] as const).filter(methodEnabled),
+    ...(walletOffered ? ['wallet' as const] : []),
+  ]
+  const paymentMethod = offered.includes(chosenMethod) ? chosenMethod : offered[0] ?? chosenMethod
   const starsPerUsd = paymentsConfig?.methods.telegram.starsPerUsd
   const total = items.reduce((sum, item) => sum + cartItemPrice(item), 0)
 
@@ -231,13 +248,42 @@ export function CheckoutPage({
                     </span>
                   </label>
                 )}
+                {walletOffered && (
+                  <label className={paymentMethod === 'wallet' ? 'is-selected' : undefined}>
+                    <input
+                      checked={paymentMethod === 'wallet'}
+                      disabled={wallet.loading || !wallet.data || wallet.data.balance < total}
+                      name="payment"
+                      onChange={() => setPaymentMethod('wallet')}
+                      type="radio"
+                      value="wallet"
+                    />
+                    <span className="payment-choice-icon"><Wallet size={18} /></span>
+                    <span>
+                      <b>{t('walletPayment')}</b>
+                      <small>{t('walletPaymentDescription', { balance: formatPrice(wallet.data?.balance ?? 0) })}</small>
+                    </span>
+                  </label>
+                )}
               </fieldset>
+              {wallet.error && <p className="form-error" role="alert">{wallet.error}</p>}
+              {paymentMethod === 'wallet' && wallet.data && wallet.data.balance < total && (
+                <p className="form-error" role="alert">{t('walletInsufficient')}</p>
+              )}
               <p className="demo-notice">
-                {paymentMethod === 'card'
+                {paymentMethod === 'wallet'
+                  ? t('walletAfterOrderNotice')
+                  : paymentMethod === 'card'
                   ? t('cardAfterOrderNotice')
                   : paymentMethod === 'telegram' ? t('telegramAfterOrderNotice') : t('paymentQrAfterOrderNotice')}
               </p>
-              <button className="button button-dark account-submit" disabled={placing} type="submit">
+              {orderingPaused && (
+                <p className="ordering-paused" role="status">
+                  <PauseCircle size={18} aria-hidden="true" />
+                  <span><b>{t('orderingPausedTitle')}</b>{storeSettings?.ordering.message}</span>
+                </p>
+              )}
+              <button className="button button-dark account-submit" disabled={placing || orderingPaused} type="submit">
                 {placing
                   ? paymentMethod === 'card' ? t('redirectingToPayment') : t('placingOrder')
                   : <>{t('placeOrder')} <ArrowRight size={16} /></>}

@@ -1,6 +1,6 @@
 # GEMCambo API (backend)
 
-Express 5 + MySQL API for the GEMCambo storefront: auth (email and Telegram), catalog, orders, wishlist, admin, and payments (Bakong KHQR, Stripe cards, Telegram Bot payments) with Telegram admin alerts.
+Express 5 + MySQL API for the GEMCambo storefront: auth (email and Telegram), catalog, orders, USD wallet, wishlist, admin, and payments (Bakong KHQR, Stripe cards, Telegram Bot payments) with Telegram admin alerts.
 
 ## Run
 
@@ -62,7 +62,7 @@ database/schema.sql   # Reference SQL schema
 | Card (Stripe Checkout) | `STRIPE_SECRET_KEY` (+ `STRIPE_WEBHOOK_SECRET`) | `checkout.session.completed` webhook, or polling the session |
 | Telegram Bot payments | `TELEGRAM_BOT_TOKEN` | Bot `successful_payment` update (polling or webhook) |
 
-- **Stripe webhook (local):** `stripe listen --forward-to localhost:3001/api/payments/stripe/webhook` and copy the `whsec_...` into `STRIPE_WEBHOOK_SECRET`. Subscribe to `checkout.session.*` and `charge.refunded`.
+- **Stripe webhook (local):** `stripe listen --forward-to localhost:3001/api/payments/stripe/webhook` and copy the `whsec_...` into `STRIPE_WEBHOOK_SECRET`. Subscribe to `checkout.session.*`, `charge.refunded`, `refund.created`, and `refund.updated`.
 - **Telegram:** invoices are in **Telegram Stars** (Telegram requires Stars for digital goods); `TELEGRAM_STARS_PER_USD` sets the price. Only one process may poll a bot token: use `TELEGRAM_BOT_UPDATES=webhook` in production.
 
 ## Order events and alerts
@@ -71,6 +71,8 @@ database/schema.sql   # Reference SQL schema
 - Status changes follow fixed rules (`services/orderStatus.ts`): Awaiting payment → Paid/Failed, Failed → Awaiting payment/Paid, Paid → Failed.
 - Alerts for the event types in `TELEGRAM_ALERT_EVENTS` are queued in `notifications` in the same transaction and sent to `TELEGRAM_ADMIN_CHAT_ID` by a dispatcher with retries (exponential backoff, up to 8 attempts). Send `/chatid` to your bot to get the chat ID.
 - `webhook_events` deduplicates Stripe events and Telegram charges, so redelivered webhooks are never applied twice.
+- Wallet top-ups are paid orders ($1–$500 USD) and are credited only in the same transaction that settles a verified payment. `wallet_ledger` is the authoritative signed-amount history; wallet checkout locks the customer row and refuses a negative spendable balance. Credit does not expire or cash out. A successful Stripe refund of a top-up creates a debit ledger entry, which can leave a negative balance if the credit was already spent.
+- Admin sales totals are paid purchase orders less individually recorded USD refunds; top-ups are excluded to avoid counting the same funds twice. The Stripe balance endpoint reports available/pending provider funds; Bakong and Telegram are marked unsupported rather than inferred from transaction history.
 
 ## Admin & account APIs
 
@@ -78,15 +80,20 @@ Create the first administrator after signing up: `npm run admin:grant -- you@exa
 
 | Area | Endpoints |
 | --- | --- |
-| Dashboard | `GET /api/admin/dashboard?days=30`, `GET /api/admin/integrations` |
+| Dashboard | `GET /api/admin/dashboard?days=30`, `GET /api/admin/balances`, `GET /api/admin/integrations` |
 | Orders | `GET /api/admin/orders?status&method&q&page`, `GET /api/admin/orders/:id`, `PATCH …/:id/status`, `PUT …/:id/items/:itemId/delivery` |
-| Products | `GET/POST /api/admin/products`, `PATCH /api/admin/products/:id`, `GET /api/admin/categories` |
-| Users | `GET /api/admin/users`, `GET/PATCH /api/admin/users/:id` (role, suspend) |
+| Products | `GET/POST /api/admin/products`, `PATCH /api/admin/products/:id`, `POST /api/admin/products/bulk` (show/hide many), `GET/POST /api/admin/categories` |
+| Inventory | `GET /api/admin/inventory?level=low\|out\|attention\|tracked\|unlimited`, `GET/PATCH /api/admin/inventory/:productId` (tracking mode, alert threshold), `POST …/:productId/adjustments` (add/remove/set), `POST …/:productId/codes` (one per line), `DELETE …/:productId/codes/:codeId` |
+| Operations | `GET /api/admin/search?q`, `GET /api/admin/fulfillment`, `GET /api/admin/activity`, `GET/POST /api/admin/notes`, `DELETE /api/admin/notes/:id`, `GET /api/admin/export/{orders,payments,customers}.csv` |
+| Store settings | `GET/PUT /api/admin/settings/store` (announcement, ordering pause, payment method switches); public `GET /api/store/settings` |
+| Users | `GET /api/admin/users`, `GET/PATCH /api/admin/users/:id` (role, suspend), `POST /api/admin/users/:id/wallet-adjustments` |
 | Support | `GET /api/admin/tickets`, `GET …/:id`, `POST …/:id/replies`, `PATCH …/:id` |
 | Payments & alerts | `GET /api/admin/payments`, `GET /api/admin/notifications`, `POST …/test`, `POST …/:id/retry` |
-| Customer | `GET /api/orders/:id` (items, delivered codes, timeline), `GET/POST /api/support/tickets`, `GET …/:id`, `POST …/:id/replies`, `POST …/:id/close`, `GET /api/auth/me/security`, `PUT /api/auth/me/password` |
+| Customer | `GET /api/wallet`, `POST /api/wallet/topups`, `GET /api/orders/:id` (items, delivered codes, timeline), `GET/POST /api/support/tickets`, `GET …/:id`, `POST …/:id/replies`, `POST …/:id/close`, `GET /api/auth/me/security`, `PUT /api/auth/me/password` |
 
 - **Deliveries:** each order line has a `digital_deliveries` row. Admins mark lines delivered (with a code, key, link or note) once the order is paid; customers see the details on their order page.
+- **Inventory:** each product is `unlimited` (default), `count` or `codes`. Stock is taken when an order becomes **Paid** (provider settlement, wallet, or an admin marking it paid) and count stock is returned if a paid order is marked Failed. Codes are not returned, since the customer has seen them. Checkout refuses orders for more units than are in stock. Code-pool products are delivered automatically with the oldest available code; when the pool is empty the item waits in Fulfillment. Every change is in `stock_movements`. Falling to the alert threshold or to zero queues a `stock.low` Telegram alert. A stock error never blocks a payment from being recorded (it runs in a savepoint and is logged).
+- **Store settings:** `store_settings` holds admin switches, cached for 15 s. Pausing ordering or turning a payment method off makes new orders with it fail with 409, and `/api/payments/config` stops offering that method.
 - **Products:** rows edited or created in the admin panel get `managedBy = 'admin'` and are no longer overwritten by the catalog seed on startup.
 - **Users:** `users.status` is `active` or `suspended`; suspended users cannot sign in, order, or open tickets. Admins cannot suspend themselves or remove the last active admin.
 - **Support:** `support_messages` holds the conversation; a staff reply sets the ticket to `Answered`, a customer reply reopens it (`Open`). New tickets and customer replies alert the admin chat (`support.created`, `support.reply`).

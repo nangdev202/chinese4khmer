@@ -6,6 +6,7 @@ import { HttpError } from '../../errors/httpError.js'
 import { orderRepository } from '../../repositories/orderRepository.js'
 import { paymentRepository } from '../../repositories/paymentRepository.js'
 import type { OrderStatus } from '../../types/payments.js'
+import { storeSettings } from '../storeSettings.js'
 import { isTelegramBotConfigured } from '../notifications/telegramBot.js'
 import { khqrPayments, SETTLEMENT_GRACE_MS } from './khqrPayments.js'
 import { stripePayments } from './stripePayments.js'
@@ -16,12 +17,15 @@ export { SETTLEMENT_GRACE_MS }
 
 export const paymentService = {
   /** Payment methods offered at checkout and their public settings. */
-  publicConfig() {
+  /** A method is offered when its provider is configured and the admin has not switched it off. */
+  async publicConfig() {
+    const settings = await storeSettings.get()
     return {
       methods: {
-        khqr: { enabled: khqrPayments.isConfigured(), ...khqrPayments.publicConfig() },
-        card: { enabled: stripePayments.isConfigured(), currency: 'USD' },
-        telegram: { enabled: telegramPayments.isConfigured(), ...telegramPayments.publicConfig() },
+        khqr: { ...khqrPayments.publicConfig(), enabled: khqrPayments.isConfigured() && settings.methodKhqr },
+        card: { enabled: stripePayments.isConfigured() && settings.methodCard, currency: 'USD' },
+        telegram: { ...telegramPayments.publicConfig(), enabled: telegramPayments.isConfigured() && settings.methodTelegram },
+        wallet: { enabled: settings.methodWallet },
       },
       alerts: { telegram: isTelegramBotConfigured() },
     }

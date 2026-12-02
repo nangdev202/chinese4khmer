@@ -29,7 +29,7 @@ export function formatAmount(amount: number | undefined, currency = 'USD') {
   if (currency === 'KHR') return `៛${Math.round(amount).toLocaleString('en-US')}`
   if (currency === 'XTR') return `${Math.round(amount).toLocaleString('en-US')} ⭐`
   if (currency === 'USD') return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  return `${amount.toFixed(2)} ${currency}`
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(amount)
 }
 
 /** Compact dollars for chart axes: $0, $0.50, $950, $1.2k. */
@@ -43,4 +43,5 @@ export const paymentMethodNames: Record<string, string> = {
   khqr: 'KHQR',
   card: 'Card',
   telegram: 'Telegram',
+  wallet: 'Wallet',
 }

@@ -11,6 +11,7 @@ import Stripe from 'stripe'
 import { env } from '../../config/env.js'
 import { HttpError } from '../../errors/httpError.js'
 import { paymentRepository, type PaymentAttempt } from '../../repositories/paymentRepository.js'
+import { refundRepository } from '../../repositories/refundRepository.js'
 import { webhookRepository } from '../../repositories/webhookRepository.js'
 import { recordOrderEventNow } from '../orderEvents.js'
 import type { AttemptCheck } from './types.js'
@@ -34,13 +35,48 @@ function toCents(amount: number) {
   return Math.round(amount * 100)
 }
 
+function fromMinorUnits(amount: number, currency: string) {
+  const digits = new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() })
+    .resolvedOptions().maximumFractionDigits ?? 2
+  return amount / 10 ** digits
+}
+
 export const stripePayments = {
   isConfigured() {
     return Boolean(env.STRIPE_SECRET_KEY)
   },
 
+  async balance() {
+    if (!env.STRIPE_SECRET_KEY) return { status: 'unconfigured' as const, currencies: [] }
+    try {
+      const balance = await stripe().balance.retrieve()
+      const currencies = new Set([
+        ...balance.available.map(({ currency }) => currency),
+        ...balance.pending.map(({ currency }) => currency),
+      ])
+      return {
+        status: 'available' as const,
+        currencies: [...currencies].sort().map((currency) => {
+          const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+          const divisor = 10 ** digits
+          return {
+            currency: currency.toUpperCase(),
+            available: balance.available
+              .filter((entry) => entry.currency === currency)
+              .reduce((sum, entry) => sum + entry.amount, 0) / divisor,
+            pending: balance.pending
+              .filter((entry) => entry.currency === currency)
+              .reduce((sum, entry) => sum + entry.amount, 0) / divisor,
+          }
+        }),
+      }
+    } catch {
+      return { status: 'unavailable' as const, currencies: [], message: 'Stripe balance could not be retrieved.' }
+    }
+  },
+
   /** Starts a Stripe Checkout for an order and returns the hosted payment page URL. */
-  async createCheckout(order: { id: string; total: number; email: string; itemCount: number }) {
+  async createCheckout(order: { id: string; total: number; email: string; itemCount: number; orderType?: string }) {
     const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS + 60_000)
     const attemptId = await paymentRepository.createAttempt({
       orderId: order.id,
@@ -65,8 +101,10 @@ export const stripePayments = {
               currency: 'usd',
               unit_amount: toCents(order.total),
               product_data: {
-                name: `GEMCambo order #${order.id}`,
-                description: `${order.itemCount} digital item${order.itemCount === 1 ? '' : 's'}`,
+                name: order.orderType === 'wallet_topup' ? `GEMCambo wallet top-up #${order.id}` : `GEMCambo order #${order.id}`,
+                description: order.orderType === 'wallet_topup'
+                  ? `USD wallet credit · $${order.total.toFixed(2)}`
+                  : `${order.itemCount} digital item${order.itemCount === 1 ? '' : 's'}`,
               },
             },
           }],
@@ -186,18 +224,40 @@ async function applyEvent(event: Stripe.Event) {
       const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id
       const attempt = paymentIntentId ? await paymentRepository.findAttemptByTxn('Stripe', paymentIntentId) : undefined
       const orderId = attempt?.orderId ?? charge.metadata?.orderId
-      if (orderId) {
-        await recordOrderEventNow({
+      if (!orderId) return
+      for (const refund of charge.refunds?.data ?? []) {
+        if (refund.status !== 'succeeded') continue
+        await refundRepository.record({
           orderId,
-          type: 'payment.refunded',
-          paymentMethod: 'card',
-          amount: charge.amount_refunded / 100,
-          currency: charge.currency.toUpperCase(),
+          provider: 'Stripe',
+          providerRefundId: refund.id,
+          amount: fromMinorUnits(refund.amount, refund.currency),
+          currency: refund.currency,
+          paymentIntentId,
           source: 'stripe',
-          message: charge.refunded ? 'Fully refunded in Stripe' : 'Partially refunded in Stripe',
-          metadata: { transactionId: paymentIntentId ?? charge.id },
         })
       }
+      return
+    }
+    case 'refund.created':
+    case 'refund.updated': {
+      const refund = event.data.object
+      if (refund.status !== 'succeeded') return
+      const paymentIntentId = typeof refund.payment_intent === 'string'
+        ? refund.payment_intent
+        : refund.payment_intent?.id
+      const attempt = paymentIntentId ? await paymentRepository.findAttemptByTxn('Stripe', paymentIntentId) : undefined
+      const orderId = attempt?.orderId ?? refund.metadata?.orderId
+      if (!orderId) return
+      await refundRepository.record({
+        orderId,
+        provider: 'Stripe',
+        providerRefundId: refund.id,
+        amount: fromMinorUnits(refund.amount, refund.currency),
+        currency: refund.currency,
+        paymentIntentId,
+        source: 'stripe',
+      })
       return
     }
     default:

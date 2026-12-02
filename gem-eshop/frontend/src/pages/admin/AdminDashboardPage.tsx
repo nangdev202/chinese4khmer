@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { AlertTriangle, ArrowRight, LifeBuoy, PackageCheck, RotateCw } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Boxes, LifeBuoy, PackageCheck, RotateCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState, StatCard } from '../../components/panel/PanelState'
 import { BarList, RevenueChart } from '../../components/panel/RevenueChart'
+import { BalanceSummary } from '../../components/panel/BalanceSummary'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAsync } from '../../hooks/useAsync'
 import { formatAmount, timeAgo } from '../../utils/format'
@@ -15,8 +16,10 @@ const RANGES = [7, 30, 90] as const
 export function AdminDashboardPage() {
   const [days, setDays] = useState<(typeof RANGES)[number]>(30)
   const { data, loading, error, reload } = useAsync(() => adminApi.dashboard(days), String(days))
+  const balances = useAsync(() => adminApi.balances(), 'admin-balances')
   const rangeRevenue = data?.series.reduce((sum, point) => sum + point.revenue, 0) ?? 0
   const rangeOrders = data?.series.reduce((sum, point) => sum + point.orders, 0) ?? 0
+  const stockAlerts = (data?.inventory?.low ?? 0) + (data?.inventory?.out ?? 0)
 
   return (
     <>
@@ -32,6 +35,7 @@ export function AdminDashboardPage() {
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
           <>
+            <BalanceSummary balances={balances.data} error={balances.error} loading={balances.loading} />
             <section className="panel-stats" aria-label="Key figures">
               <StatCard hint={`${formatAmount(data.revenue.last7Days)} last 7 days`} label="Revenue today" value={formatAmount(data.revenue.today)} />
               <StatCard hint={`${formatAmount(data.revenue.allTime)} all time`} label="Revenue, 30 days" value={formatAmount(data.revenue.last30Days)} />
@@ -39,10 +43,17 @@ export function AdminDashboardPage() {
               <StatCard hint={`${data.customers.new30Days} new in 30 days`} label="Customers" value={data.customers.total} />
             </section>
 
-            {(data.workload.pendingDeliveries > 0 || data.workload.openTickets > 0 || data.workload.paymentIssues > 0 || data.workload.failedAlerts > 0) && (
+            {(data.workload.pendingDeliveries > 0 || data.workload.openTickets > 0 || data.workload.paymentIssues > 0 || data.workload.failedAlerts > 0 || stockAlerts > 0) && (
               <section className="panel-attention" aria-label="Needs attention">
                 {data.workload.pendingDeliveries > 0 && (
-                  <Link to="/admin/orders?status=Paid"><PackageCheck size={18} aria-hidden="true" /><span><b>{data.workload.pendingDeliveries}</b> paid item{data.workload.pendingDeliveries === 1 ? '' : 's'} to deliver</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                  <Link to="/admin/fulfillment"><PackageCheck size={18} aria-hidden="true" /><span><b>{data.workload.pendingDeliveries}</b> paid item{data.workload.pendingDeliveries === 1 ? '' : 's'} to deliver</span><ArrowRight size={14} aria-hidden="true" /></Link>
+                )}
+                {stockAlerts > 0 && (
+                  <Link to="/admin/inventory?level=attention"><Boxes size={18} aria-hidden="true" /><span>
+                    {data.inventory!.out > 0 && <><b>{data.inventory!.out}</b> out of stock</>}
+                    {data.inventory!.out > 0 && data.inventory!.low > 0 && ' · '}
+                    {data.inventory!.low > 0 && <><b>{data.inventory!.low}</b> running low</>}
+                  </span><ArrowRight size={14} aria-hidden="true" /></Link>
                 )}
                 {data.workload.openTickets > 0 && (
                   <Link to="/admin/support?status=Open"><LifeBuoy size={18} aria-hidden="true" /><span><b>{data.workload.openTickets}</b> open support ticket{data.workload.openTickets === 1 ? '' : 's'}</span><ArrowRight size={14} aria-hidden="true" /></Link>

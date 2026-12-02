@@ -53,6 +53,10 @@ export type Product = {
   detail: string
   sourceUrl?: string
   options?: ProductOption[]
+  /** Set by the API for every active product; missing = in stock. */
+  availability?: 'in_stock' | 'low_stock' | 'out_of_stock'
+  /** Only sent when stock is low. */
+  stockLeft?: number
 }
 
 export type ProductOption = {
@@ -81,10 +85,28 @@ export type PaymentCurrency = 'USD' | 'KHR'
 
 /** khqr = Bakong KHQR, card = Stripe, telegram = Telegram Bot payments. */
 export type PaymentMethod = 'khqr' | 'card' | 'telegram'
+export type OrderPaymentMethod = PaymentMethod | 'wallet'
+
+export type WalletEntry = {
+  id: string
+  amount: number
+  entryType: string
+  description: string
+  orderId?: string
+  actorUserId?: string
+  createdAt: string
+}
+
+export type WalletAccount = {
+  balance: number
+  currency: 'USD'
+  entries: WalletEntry[]
+}
 
 export type StoreOrder = {
   id: string
   createdAt: string
+  orderType?: 'purchase' | 'wallet_topup'
   name: string
   email: string
   itemCount: number
@@ -97,7 +119,7 @@ export type StoreOrder = {
   /** Currency and amount of the current QR. */
   paymentCurrency?: PaymentCurrency
   paymentAmount?: number
-  paymentMethod?: PaymentMethod
+  paymentMethod?: OrderPaymentMethod
   /** Client-only: Telegram invoice link created at checkout. */
   paymentUrl?: string
   paidAt?: string

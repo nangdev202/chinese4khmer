@@ -17,17 +17,36 @@ import { khqrPayments } from './payments/khqrPayments.js'
 import { stripePayments } from './payments/stripePayments.js'
 import { telegramPayments } from './payments/telegramPayments.js'
 import type { PageRequest } from '../utils/validation.js'
+import { inventoryRepository, type StockMode } from '../repositories/inventoryRepository.js'
+import { promotionRepository } from '../repositories/promotionRepository.js'
+import { walletRepository } from '../repositories/walletRepository.js'
 
 export type { AdminPromotion } from '../repositories/promotionRepository.js'
 
 /** Admin panel features that are not order-specific: dashboard, catalog, users, payments, alerts. */
 export const adminService = {
   async dashboard(days: number) {
-    const [stats, recent] = await Promise.all([
+    const [stats, recent, inventory] = await Promise.all([
       statsRepository.dashboard(days),
       orderRepository.search({ page: 1, pageSize: 6 }),
+      inventoryRepository.summary(),
     ])
-    return { ...stats, recentOrders: recent.items }
+    return { ...stats, recentOrders: recent.items, inventory }
+  },
+
+  async balances() {
+    const [sales, stripe] = await Promise.all([
+      statsRepository.salesBalance(),
+      stripePayments.balance(),
+    ])
+    return {
+      sales,
+      providers: {
+        stripe,
+        bakong: { status: 'unsupported' as const, message: 'A provider balance endpoint is not available.' },
+        telegram: { status: 'unsupported' as const, message: 'A provider balance endpoint is not available.' },
+      },
+    }
   },
 
   /** Which integrations are configured (never returns secrets). */
@@ -79,14 +98,63 @@ export const adminService = {
     return this.product(id)
   },
 
+  async createCategory(name: string) {
+    if (!await productAdminRepository.createCategory(name)) throw new HttpError(409, 'A category with this name already exists')
+    return productAdminRepository.categories()
+  },
+
+  async setProductsActive(ids: string[], isActive: boolean) {
+    return { updated: await productAdminRepository.setActive(ids, isActive) }
+  },
+
+  // --- Inventory -------------------------------------------------------------
+  inventory: inventoryRepository.search,
+  inventorySummary: inventoryRepository.summary,
+
+  async inventoryDetail(productId: string) {
+    const detail = await inventoryRepository.detail(productId)
+    if (!detail) throw new HttpError(404, 'Product not found')
+    return detail
+  },
+
+  async configureStock(productId: string, settings: { stockMode?: StockMode; lowStockThreshold?: number }, actorUserId: string) {
+    await inventoryRepository.configure(productId, settings, actorUserId)
+    return this.inventoryDetail(productId)
+  },
+
+  async adjustStock(productId: string, change: { mode: 'add' | 'remove' | 'set'; quantity: number; note?: string }, actorUserId: string) {
+    await inventoryRepository.adjust(productId, change, actorUserId)
+    return this.inventoryDetail(productId)
+  },
+
+  async addCodes(productId: string, codes: string[], actorUserId: string, note?: string) {
+    const result = await inventoryRepository.addCodes(productId, codes, actorUserId, note)
+    return { ...result, detail: await this.inventoryDetail(productId) }
+  },
+
+  async voidCode(productId: string, codeId: string, actorUserId: string) {
+    await inventoryRepository.voidCode(productId, codeId, actorUserId)
+    return this.inventoryDetail(productId)
+  },
+
   // --- Users -----------------------------------------------------------------
   users: userRepository.search,
 
   async user(id: string) {
     const user = await userRepository.findAdminView(id)
     if (!user) throw new HttpError(404, 'User not found')
-    const orders = await orderRepository.search({ userId: id, page: 1, pageSize: 10 })
-    return { user, orders: orders.items }
+    const [orders, wallet] = await Promise.all([
+      orderRepository.search({ userId: id, page: 1, pageSize: 10 }),
+      walletRepository.account(id),
+    ])
+    return { user, orders: orders.items, wallet }
+  },
+
+  async adjustWallet(id: string, actorUserId: string, amount: number, description: string) {
+    const user = await userRepository.findAdminView(id)
+    if (!user) throw new HttpError(404, 'User not found')
+    const wallet = await walletRepository.adjust(id, actorUserId, amount, description)
+    return { user, orders: (await orderRepository.search({ userId: id, page: 1, pageSize: 10 })).items, wallet }
   },
 
   /** Grants/revokes admin or suspends a user. Admins cannot lock themselves out or remove the last admin. */
@@ -164,4 +232,29 @@ export const adminService = {
   async deleteNote(id: string, authorId: string) {
     if (!await adminNoteRepository.remove(id, authorId)) throw new HttpError(404, 'Note not found, or written by another admin')
   },
+
+  // --- Promotions ---
+  async listPromotions(filter: { q?: string; isActive?: boolean }) {
+    return await promotionRepository.search(filter)
+  },
+
+  async promotion(code: string) {
+    const promotion = await promotionRepository.findByCode(code)
+    if (!promotion) throw new HttpError(404, 'Promotion not found')
+    return promotion
+  },
+
+  async createPromotion(code: string, input: { type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number | null; maxUses?: number | null; isActive?: boolean }) {
+    return await promotionRepository.create(code, input)
+  },
+
+  async updatePromotion(code: string, input: { code?: string; type?: 'percentage' | 'fixed'; value?: number; minOrderAmount?: number | null; maxUses?: number | null; isActive?: boolean }) {
+    const promotion = await promotionRepository.update(code, input)
+    if (!promotion) throw new HttpError(404, 'Promotion not found')
+    return promotion
+  },
+
+  async deletePromotion(code: string) {
+    if (!await promotionRepository.delete(code)) throw new HttpError(404, 'Promotion not found')
+  }
 }

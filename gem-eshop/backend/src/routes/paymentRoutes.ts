@@ -14,7 +14,7 @@ paymentWebhookRoutes.post('/telegram/webhook', express.json({ limit: '1mb' }), a
 
 export const paymentRoutes = Router()
 
-paymentRoutes.get('/config', paymentController.config)
+paymentRoutes.get('/config', asyncHandler(paymentController.config))
 paymentRoutes.get('/bakong/config', paymentController.bakongConfig)
 paymentRoutes.use(authRequired, paymentRateLimit)
 paymentRoutes.post('/status', asyncHandler(paymentController.checkStatus))

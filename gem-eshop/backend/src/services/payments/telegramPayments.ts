@@ -91,7 +91,7 @@ export const telegramPayments = {
   },
 
   /** Creates a Telegram invoice link for an order. */
-  async createInvoice(order: { id: string; total: number; itemCount: number }) {
+  async createInvoice(order: { id: string; total: number; itemCount: number; orderType?: string }) {
     if (!this.isConfigured()) throw new HttpError(503, 'Telegram payments are not configured (set TELEGRAM_BOT_TOKEN)')
     const currency = invoiceCurrency()
     const amount = attemptAmount(order.total)
@@ -111,8 +111,10 @@ export const telegramPayments = {
     let url: string
     try {
       url = await telegramApi<string>('createInvoiceLink', {
-        title: `GEMCambo order #${order.id}`,
-        description: `${order.itemCount} digital item${order.itemCount === 1 ? '' : 's'} · $${order.total.toFixed(2)}`,
+        title: order.orderType === 'wallet_topup' ? `GEMCambo wallet top-up #${order.id}` : `GEMCambo order #${order.id}`,
+        description: order.orderType === 'wallet_topup'
+          ? `USD wallet credit · $${order.total.toFixed(2)}`
+          : `${order.itemCount} digital item${order.itemCount === 1 ? '' : 's'} · $${order.total.toFixed(2)}`,
         payload,
         currency,
         prices: [{ label: `Order #${order.id}`, amount: minorUnits({ amount, currency }) }],

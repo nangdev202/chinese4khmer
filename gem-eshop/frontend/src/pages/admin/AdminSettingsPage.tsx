@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { BellRing, CheckCircle2, CircleAlert, Megaphone, RotateCw, Send, Store } from 'lucide-react'
+import { BellRing, CheckCircle2, CircleAlert, CreditCard, Megaphone, RotateCw, Send, Store } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { Pagination } from '../../components/panel/Pagination'
@@ -20,7 +20,14 @@ function Check({ ok, label, hint }: { ok: boolean; label: string; hint?: string 
   )
 }
 
-/** Announcement banner and ordering switch (stored in the database, applied within ~15 seconds). */
+const METHOD_SWITCHES = [
+  { key: 'methodKhqr', label: 'Bakong KHQR' },
+  { key: 'methodCard', label: 'Card (Stripe)' },
+  { key: 'methodTelegram', label: 'Telegram' },
+  { key: 'methodWallet', label: 'Wallet balance' },
+] as const
+
+/** Announcement banner, ordering and payment switches (stored in the database, applied within ~15 seconds). */
 function StoreControlsForm({ initial }: { initial: StoreSettings }) {
   const [form, setForm] = useState(initial)
   const [notice, setNotice] = useState('')
@@ -72,6 +79,18 @@ function StoreControlsForm({ initial }: { initial: StoreSettings }) {
         )}
         <small className="panel-muted">Replaces the default text in the bar at the top of the store.</small>
       </div>
+      <fieldset className="store-control">
+        <legend><CreditCard size={15} aria-hidden="true" /> <b>Payment methods offered at checkout</b></legend>
+        <div className="store-method-grid">
+          {METHOD_SWITCHES.map(({ key, label }) => (
+            <label className="panel-switch" key={key}>
+              <input checked={form[key]} onChange={(event) => set(key, event.target.checked)} type="checkbox" />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        <small className="panel-muted">Turning a method off hides it at checkout and blocks new orders with it. A method also needs its keys in backend/.env (see below).</small>
+      </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       <div className="store-control-foot">

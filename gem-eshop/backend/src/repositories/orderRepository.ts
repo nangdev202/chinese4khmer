@@ -1,9 +1,12 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
+import { HttpError } from '../errors/httpError.js'
 import { recordOrderEvent } from '../services/orderEvents.js'
 import { assertTransition } from '../services/orderStatus.js'
-import type { OrderStatus, PaymentMethod } from '../types/payments.js'
-import { iso, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import type { OrderPaymentMethod, OrderStatus, PaymentMethod } from '../types/payments.js'
+import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import { inventoryRepository } from './inventoryRepository.js'
+import { insertWalletEntry, lockWalletBalance } from './walletRepository.js'
 
 export type OrderItem = {
   productId: string
@@ -18,6 +21,7 @@ type OrderRow = RowDataPacket & {
   name: string
   email: string
   itemCount: number
+  orderType: string
   total: number
   status: string
   paymentReference: string | null
@@ -38,6 +42,7 @@ export type OrderSummary = {
   name: string
   email: string
   itemCount: number
+  orderType: 'purchase' | 'wallet_topup'
   total: number
   status: string
   paymentReference?: string
@@ -46,7 +51,7 @@ export type OrderSummary = {
   paymentDeeplink?: string
   paymentCurrency?: 'USD' | 'KHR'
   paymentAmount?: number
-  paymentMethod?: PaymentMethod
+  paymentMethod?: OrderPaymentMethod
   paidAt?: string
   createdAt: string
 }
@@ -64,6 +69,7 @@ function toOrder(row: OrderRow): OrderSummary {
     name: row.name,
     email: row.email,
     itemCount: row.itemCount,
+    orderType: row.orderType === 'wallet_topup' ? 'wallet_topup' : 'purchase',
     total: Number(row.total),
     status: row.status,
     paymentReference: row.paymentReference ?? undefined,
@@ -74,7 +80,7 @@ function toOrder(row: OrderRow): OrderSummary {
     paymentDeeplink: row.paymentDeeplink ?? undefined,
     paymentCurrency: row.paymentCurrency === 'KHR' || row.paymentCurrency === 'USD' ? row.paymentCurrency : undefined,
     paymentAmount: row.paymentAmount === null ? undefined : Number(row.paymentAmount),
-    paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? undefined,
+    paymentMethod: (row.paymentMethod as OrderPaymentMethod | null) ?? undefined,
     paidAt: row.paidAt ? new Date(row.paidAt).toISOString() : undefined,
     createdAt: new Date(row.createdAt).toISOString(),
   }
@@ -107,7 +113,7 @@ type OrderLineRow = RowDataPacket & {
 
 export type OrderSearch = PageRequest & {
   status?: OrderStatus
-  method?: PaymentMethod
+  method?: OrderPaymentMethod
   q?: string
   userId?: string
   /** Inclusive YYYY-MM-DD bounds on the order date. */
@@ -137,17 +143,35 @@ export const orderRepository = {
     email: string
     items: OrderItem[]
     total: number
-    paymentMethod: PaymentMethod
+    paymentMethod: OrderPaymentMethod
   }): Promise<OrderSummary> {
     const pool = await getMySQLPool()
     const connection = await pool.getConnection()
     try {
       await connection.beginTransaction()
+      if (order.paymentMethod === 'wallet') {
+        const balance = await lockWalletBalance(connection, order.userId)
+        if (balance < order.total) throw new HttpError(409, 'Wallet balance is insufficient')
+      }
       const [result] = await connection.execute<ResultSetHeader>(
-        `INSERT INTO orders (userId, name, email, itemCount, total, status, paymentMethod)
-         VALUES (?, ?, ?, ?, ?, 'Awaiting payment', ?)`,
+        `INSERT INTO orders (userId, name, email, itemCount, orderType, total, status, paymentMethod)
+         VALUES (?, ?, ?, ?, 'purchase', ?, 'Awaiting payment', ?)`,
         [order.userId, order.name, order.email, order.items.length, order.total, order.paymentMethod],
       )
+      if (order.paymentMethod === 'wallet') {
+        await insertWalletEntry(connection, {
+          userId: order.userId,
+          amount: -order.total,
+          entryType: 'purchase',
+          description: `Purchase order #${result.insertId}`,
+          orderId: result.insertId,
+          idempotencyKey: `purchase:${result.insertId}`,
+        })
+        await connection.execute(
+          "UPDATE orders SET status = 'Paid', paidAt = NOW() WHERE id = ?",
+          [result.insertId],
+        )
+      }
       for (const item of order.items) {
         const [itemResult] = await connection.execute<ResultSetHeader>(
           `INSERT INTO order_items (orderId, productId, productName, unitPrice, playerId)
@@ -176,6 +200,21 @@ export const orderRepository = {
         actorUserId: order.userId,
         message: order.items.map((item) => item.productName).join(', ').slice(0, 300),
       })
+      if (order.paymentMethod === 'wallet') {
+        await recordOrderEvent(connection, {
+          orderId: result.insertId,
+          type: 'payment.paid',
+          fromStatus: 'Awaiting payment',
+          toStatus: 'Paid',
+          paymentMethod: 'wallet',
+          amount: order.total,
+          currency: 'USD',
+          source: 'customer',
+          actorUserId: order.userId,
+          message: 'Paid from wallet balance',
+        })
+        await inventoryRepository.consumeForOrder(connection, result.insertId, 'wallet')
+      }
       await connection.commit()
       return toOrder(createdOrder)
     } catch (error) {
@@ -266,6 +305,12 @@ export const orderRepository = {
         actorUserId,
         message: note ?? null,
       })
+      // Stock follows the paid state: taken when an order becomes paid, returned if a paid order fails.
+      if (status === 'Paid') {
+        await inventoryRepository.consumeForOrder(connection, numericOrderId, (current.paymentMethod as PaymentMethod | null) ?? null)
+      } else if (current.status === 'Paid') {
+        await inventoryRepository.releaseForOrder(connection, numericOrderId, actorUserId)
+      }
       const [rows] = await connection.execute<OrderRow[]>('SELECT * FROM orders WHERE id = ?', [numericOrderId])
       await connection.commit()
       return rows[0] ? toOrder(rows[0]) : undefined
@@ -311,7 +356,7 @@ export const orderRepository = {
     const { limit, offset } = pageWindow(filter)
     const pool = await getMySQLPool()
     const [rows] = await pool.query<OrderRow[]>(
-      `SELECT * FROM orders ${where} ORDER BY createdAt DESC, id DESC LIMIT ? OFFSET ?`,
+      `SELECT * FROM orders ${where} ${orderBy(filter.sort, { createdAt: 'createdAt', total: 'total', id: 'id', status: 'status', name: 'name' }, 'createdAt DESC, id DESC', 'id DESC')} LIMIT ? OFFSET ?`,
       [...values, limit, offset],
     )
     const [count] = await pool.query<(RowDataPacket & { total: number })[]>(

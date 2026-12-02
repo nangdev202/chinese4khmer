@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   BarChart3,
+  Boxes,
   PackageCheck,
   Search,
   CreditCard,
@@ -13,43 +14,75 @@ import {
   Store,
   Users,
 } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
 import { CommandPalette } from '../../components/panel/CommandPalette'
 import { PanelLayout } from '../../components/panel/PanelLayout'
+import { ShortcutsDialog } from '../../components/panel/ShortcutsDialog'
+import { GO_TO } from '../../components/panel/shortcuts'
 import { PageLoading } from '../../components/ui/PageLoading'
 
 /** /admin/*: administrator panel. Visitors see a sign-in prompt, customers a 403 notice. */
 export function AdminLayout() {
   const { customer, sessionChecked, logout } = useSession()
   const location = useLocation()
-  const [badges, setBadges] = useState({ tickets: 0, deliveries: 0 })
+  const [badges, setBadges] = useState({ tickets: 0, deliveries: 0, stock: 0 })
   const [searchOpen, setSearchOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const navigate = useNavigate()
   const isAdmin = Boolean(customer?.isAdmin)
 
   // Refresh the sidebar badges when moving between admin pages.
   useEffect(() => {
     if (!isAdmin) return
     let active = true
-    Promise.all([adminApi.tickets({ status: 'Open', pageSize: 1 }), adminApi.fulfillment({ pageSize: 1 })])
-      .then(([tickets, deliveries]) => { if (active) setBadges({ tickets: tickets.total, deliveries: deliveries.total }) })
+    Promise.all([
+      adminApi.tickets({ status: 'Open', pageSize: 1 }),
+      adminApi.fulfillment({ pageSize: 1 }),
+      adminApi.inventory({ pageSize: 1 }),
+    ])
+      .then(([tickets, deliveries, inventory]) => {
+        if (active) setBadges({ tickets: tickets.total, deliveries: deliveries.total, stock: inventory.summary.low + inventory.summary.out })
+      })
       .catch(() => undefined)
     return () => { active = false }
   }, [isAdmin, location.pathname])
 
-  // ⌘K / Ctrl+K opens search from anywhere in the admin panel.
+  // Keyboard shortcuts: ⌘K search, / filter search, R refresh, G+letter navigation, ? help.
   useEffect(() => {
     if (!isAdmin) return
+    let goPending = 0
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setSearchOpen((open) => !open)
+        return
+      }
+      const target = event.target as HTMLElement | null
+      const typing = target?.closest('input, textarea, select, [contenteditable="true"]')
+      if (typing || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('[aria-modal="true"]')) return
+      const key = event.key.toLowerCase()
+      if (goPending && Date.now() - goPending < 1200 && GO_TO[key]) {
+        event.preventDefault()
+        goPending = 0
+        navigate(GO_TO[key].to)
+        return
+      }
+      goPending = 0
+      if (key === 'g') goPending = Date.now()
+      else if (event.key === '/') {
+        const input = document.querySelector<HTMLInputElement>('[data-panel-search]')
+        if (input) { event.preventDefault(); input.focus(); input.select() }
+      } else if (key === 'r') {
+        document.querySelector<HTMLButtonElement>('[data-panel-refresh]:not(:disabled)')?.click()
+      } else if (event.key === '?') {
+        setShortcutsOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isAdmin])
+  }, [isAdmin, navigate])
 
   const gate = !sessionChecked ? (
     <PageLoading inline />
@@ -93,6 +126,7 @@ export function AdminLayout() {
         { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
         { to: '/admin/fulfillment', label: 'Fulfillment', icon: PackageCheck, badge: badges.deliveries },
         { to: '/admin/products', label: 'Products', icon: Package },
+        { to: '/admin/inventory', label: 'Inventory', icon: Boxes, badge: badges.stock },
         { to: '/admin/customers', label: 'Customers', icon: Users },
         { to: '/admin/support', label: 'Support', icon: LifeBuoy, badge: badges.tickets },
         { to: '/admin/payments', label: 'Payments', icon: CreditCard },
@@ -103,6 +137,7 @@ export function AdminLayout() {
       variant="admin"
     />
     <CommandPalette onClose={() => setSearchOpen(false)} open={searchOpen} />
+    <ShortcutsDialog onClose={() => setShortcutsOpen(false)} open={shortcutsOpen} />
     </>
   )
 }

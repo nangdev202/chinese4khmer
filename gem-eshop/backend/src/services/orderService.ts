@@ -5,7 +5,8 @@ import { transactionRepository } from '../repositories/transactionRepository.js'
 import { userRepository } from '../repositories/userRepository.js'
 import { authService } from './authService.js'
 import { storeSettings } from './storeSettings.js'
-import type { OrderStatus, PaymentMethod } from '../types/payments.js'
+import type { OrderPaymentMethod, OrderStatus } from '../types/payments.js'
+import { catalogRepository } from '../repositories/catalogRepository.js'
 import { catalogService } from './catalogService.js'
 import { flushOrderEvents } from './orderEvents.js'
 
@@ -35,6 +36,19 @@ function customerEvent(event: OrderEvent) {
   }
 }
 
+/** Refuses the order when a stock-tracked product has fewer units than requested. */
+async function assertInStock(items: { productId: string; productName: string }[]) {
+  const wanted = new Map<string, number>()
+  for (const item of items) wanted.set(item.productId, (wanted.get(item.productId) ?? 0) + 1)
+  const stock = await catalogRepository.stockFor([...wanted.keys()])
+  for (const [productId, quantity] of wanted) {
+    const left = stock.get(productId)
+    if (left === undefined || left >= quantity) continue
+    const name = items.find((item) => item.productId === productId)!.productName.split(' - ')[0]
+    throw new HttpError(409, left <= 0 ? `${name} is out of stock` : `Only ${left} of ${name} left in stock`)
+  }
+}
+
 type RequestedOrderItem = Pick<OrderItem, 'productId' | 'playerId'> & {
   optionId?: string
 }
@@ -45,13 +59,14 @@ export const orderService = {
     name: string,
     email: string,
     requestedItems: RequestedOrderItem[],
-    paymentMethod: PaymentMethod = 'khqr',
+    paymentMethod: OrderPaymentMethod = 'khqr',
   ) {
     if (!/^[1-9]\d*$/.test(userId) || !Number.isSafeInteger(Number(userId))) {
       throw new HttpError(401, 'Invalid user session')
     }
     await authService.assertActive(userId)
     await storeSettings.assertOrderingOpen()
+    await storeSettings.assertMethodEnabled(paymentMethod)
     const items = await Promise.all(requestedItems.map(async (item) => {
       const product = await catalogService.get(item.productId)
       if (!product) throw new HttpError(400, `Unknown product: ${item.productId}`)
@@ -78,6 +93,7 @@ export const orderService = {
         ...(item.playerId?.trim() ? { playerId: item.playerId.trim() } : {}),
       }
     }))
+    await assertInStock(items)
     const totalInCents = items.reduce(
       (sum, item) => sum + Math.round(item.unitPrice * 100),
       0,

@@ -1,7 +1,7 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
 import type { PublicUser } from '../types/auth.js'
-import { iso, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
 
 export type UserStatus = 'active' | 'suspended'
 
@@ -35,10 +35,16 @@ type AdminUserRow = RowDataPacket & {
 const ADMIN_USER_SELECT = `
   SELECT u.id, u.name, u.email, u.isAdmin, u.status, u.telegramId, u.passwordHash IS NOT NULL AS hasPassword,
          u.lastLoginAt, u.createdAt,
-         COUNT(o.id) AS orderCount,
-         COALESCE(SUM(CASE WHEN o.status = 'Paid' THEN o.total END), 0) AS paidTotal,
-         MAX(o.createdAt) AS lastOrderAt
-  FROM users u LEFT JOIN orders o ON o.userId = u.id
+         COUNT(CASE WHEN o.orderType = 'purchase' THEN o.id END) AS orderCount,
+         COALESCE(SUM(CASE WHEN o.status = 'Paid' AND o.orderType = 'purchase'
+           THEN o.total - COALESCE(r.refunded, 0) END), 0) AS paidTotal,
+         MAX(CASE WHEN o.orderType = 'purchase' THEN o.createdAt END) AS lastOrderAt
+  FROM users u
+  LEFT JOIN orders o ON o.userId = u.id
+  LEFT JOIN (
+    SELECT orderId, SUM(amount) AS refunded
+    FROM payment_refunds WHERE currency = 'USD' GROUP BY orderId
+  ) r ON r.orderId = o.id
 `
 
 function toAdminUser(row: AdminUserRow): AdminUser {
@@ -231,7 +237,7 @@ export const userRepository = {
     const { limit, offset } = pageWindow(filter)
     const connection = await getMySQLPool()
     const [rows] = await connection.query<AdminUserRow[]>(
-      `${ADMIN_USER_SELECT} ${where} GROUP BY u.id ORDER BY u.createdAt DESC, u.id DESC LIMIT ? OFFSET ?`,
+      `${ADMIN_USER_SELECT} ${where} GROUP BY u.id ${orderBy(filter.sort, { createdAt: 'u.createdAt', name: 'u.name', orderCount: 'orderCount', paidTotal: 'paidTotal', lastOrderAt: 'lastOrderAt' }, 'u.createdAt DESC, u.id DESC', 'u.id DESC')} LIMIT ? OFFSET ?`,
       [...values, limit, offset],
     )
     const [count] = await connection.query<(RowDataPacket & { total: number })[]>(

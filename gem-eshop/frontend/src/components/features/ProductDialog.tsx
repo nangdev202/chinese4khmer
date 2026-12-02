@@ -24,6 +24,7 @@ export function ProductDialog({
 }: ProductDialogProps) {
   const { t, categoryLabel, productDetail, productName } = useLanguage()
   const hasPackages = Boolean(product.options?.length)
+  const soldOut = product.availability === 'out_of_stock'
   const optionGroups = groupProductOptions(product.options)
   const [selectedOptionId, setSelectedOptionId] = useState(product.options?.[0]?.id ?? '')
   const selectedOption = product.options?.find((option) => option.id === selectedOptionId)
@@ -126,12 +127,15 @@ export function ProductDialog({
             <>
               <button
                 className="button button-dark dialog-add"
-                disabled={hasPackages ? !selectedOption : product.category === 'Top-up' && !playerId.trim()}
+                disabled={soldOut || (hasPackages ? !selectedOption : product.category === 'Top-up' && !playerId.trim())}
                 onClick={addProductToCart}
                 type="button"
               >
-                {t('addToCart')} <ShoppingBag size={17} />
+                {soldOut ? t('outOfStock') : <>{t('addToCart')} <ShoppingBag size={17} /></>}
               </button>
+              {product.availability === 'low_stock' && product.stockLeft !== undefined && (
+                <span className="stock-note">{t('onlyLeft', { count: product.stockLeft })}</span>
+              )}
               <span className="dialog-secure"><ShieldCheck size={14} /> {t('secureCheckoutKhqr')}</span>
             </>
           )}

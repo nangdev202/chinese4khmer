@@ -84,6 +84,7 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
   const selectedOption = product?.options?.find((option) => option.id === selectedOptionId)
   const optionGroups = groupProductOptions(product?.options)
   const canAddToCart = !product?.options?.length || Boolean(selectedOption)
+  const soldOut = product?.availability === 'out_of_stock'
 
   if (!product && !error) {
     return <PageLoading />
@@ -186,19 +187,22 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
                 ) : (
                   <button
                     className="button button-dark"
-                    disabled={!canAddToCart}
+                    disabled={!canAddToCart || soldOut}
                     onClick={addProductToCart}
                     type="button"
                   >
-                    {t('addToCart')} <ShoppingBag size={16} />
+                    {soldOut ? t('outOfStock') : <>{t('addToCart')} <ShoppingBag size={16} /></>}
                   </button>
                 )}
                 <button className="button button-light" onClick={() => void addToWishlist()} type="button">
                   {t('addToWishlist')} <Heart size={16} />
                 </button>
               </div>
-              {!canAddToCart && (
+              {!canAddToCart && !soldOut && (
                 <p className="product-detail-validation" role="status">{t('selectPackageToContinue')}</p>
+              )}
+              {product.availability === 'low_stock' && product.stockLeft !== undefined && (
+                <p className="stock-note" role="status">{t('onlyLeft', { count: product.stockLeft })}</p>
               )}
               {notice && <p className="form-success" role="status">{notice}</p>}
             </div>

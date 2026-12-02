@@ -8,7 +8,21 @@ export type StoreSettings = {
   announcementKm: string
   orderingEnabled: boolean
   orderingPausedMessage: string
+  /** Payment methods the admin offers (a method also needs its provider configured in .env). */
+  methodKhqr: boolean
+  methodCard: boolean
+  methodTelegram: boolean
+  methodWallet: boolean
 }
+
+export type StoreMethod = 'khqr' | 'card' | 'telegram' | 'wallet'
+const METHOD_KEYS: Record<StoreMethod, keyof StoreSettings> = {
+  khqr: 'methodKhqr',
+  card: 'methodCard',
+  telegram: 'methodTelegram',
+  wallet: 'methodWallet',
+}
+const METHOD_NAMES: Record<StoreMethod, string> = { khqr: 'KHQR', card: 'Card', telegram: 'Telegram', wallet: 'Wallet' }
 
 const DEFAULTS: StoreSettings = {
   announcementEnabled: false,
@@ -16,6 +30,10 @@ const DEFAULTS: StoreSettings = {
   announcementKm: '',
   orderingEnabled: true,
   orderingPausedMessage: 'Ordering is paused for a short while. Please check back soon.',
+  methodKhqr: true,
+  methodCard: true,
+  methodTelegram: true,
+  methodWallet: true,
 }
 
 const CACHE_MS = 15_000
@@ -51,6 +69,12 @@ export const storeSettings = {
         ? { en: value.announcementEn || value.announcementKm, km: value.announcementKm || value.announcementEn }
         : null,
       ordering: { enabled: value.orderingEnabled, message: value.orderingEnabled ? undefined : value.orderingPausedMessage },
+      paymentMethods: {
+        khqr: value.methodKhqr,
+        card: value.methodCard,
+        telegram: value.methodTelegram,
+        wallet: value.methodWallet,
+      },
     }
   },
 
@@ -63,6 +87,16 @@ export const storeSettings = {
     await storeSettingsRepository.save(values, userId)
     cache = undefined
     return this.get()
+  },
+
+  async methodEnabled(method: StoreMethod) {
+    const { value } = await load()
+    return Boolean(value[METHOD_KEYS[method]])
+  },
+
+  /** Throws 409 when the admin has switched a payment method off. */
+  async assertMethodEnabled(method: StoreMethod) {
+    if (!await this.methodEnabled(method)) throw new HttpError(409, `${METHOD_NAMES[method]} payments are turned off right now`)
   },
 
   /** Throws 409 with the admin's message while ordering is paused. */

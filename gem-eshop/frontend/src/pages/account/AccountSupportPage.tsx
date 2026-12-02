@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LifeBuoy, Plus } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supportApi } from '../../api'
@@ -84,6 +84,14 @@ export function AccountTicketPage() {
   const { data, loading, error, reload, setData } = useAsync(() => supportApi.thread(ticketId), ticketId)
   const action = useAction()
   const ticket = data?.ticket
+
+  useEffect(() => {
+    if (loading || action.pending) return
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reload()
+    }, 5000)
+    return () => window.clearInterval(interval)
+  }, [action.pending, loading, reload])
 
   async function reply(body: string) {
     const thread = await action.run(() => supportApi.reply(ticketId, body))

@@ -10,6 +10,7 @@ export const adminRoutes = Router()
 adminRoutes.use(authRequired, adminRequired)
 
 adminRoutes.get('/dashboard', asyncHandler(adminController.dashboard))
+adminRoutes.get('/balances', asyncHandler(adminController.balances))
 adminRoutes.get('/integrations', adminController.integrations)
 
 adminRoutes.get('/orders', asyncHandler(adminController.listOrders))
@@ -21,11 +22,21 @@ adminRoutes.put('/orders/:orderId/items/:itemId/delivery', asyncHandler(adminCon
 adminRoutes.get('/products', asyncHandler(adminController.listProducts))
 adminRoutes.post('/products', asyncHandler(adminController.createProduct))
 adminRoutes.patch('/products/:productId', asyncHandler(adminController.updateProduct))
+adminRoutes.post('/products/bulk', asyncHandler(adminController.bulkProducts))
 adminRoutes.get('/categories', asyncHandler(adminController.categories))
+adminRoutes.post('/categories', asyncHandler(adminController.createCategory))
+
+adminRoutes.get('/inventory', asyncHandler(adminController.inventory))
+adminRoutes.get('/inventory/:productId', asyncHandler(adminController.inventoryDetail))
+adminRoutes.patch('/inventory/:productId', asyncHandler(adminController.configureStock))
+adminRoutes.post('/inventory/:productId/adjustments', asyncHandler(adminController.adjustStock))
+adminRoutes.post('/inventory/:productId/codes', asyncHandler(adminController.addCodes))
+adminRoutes.delete('/inventory/:productId/codes/:codeId', asyncHandler(adminController.voidCode))
 
 adminRoutes.get('/users', asyncHandler(adminController.listUsers))
 adminRoutes.get('/users/:userId', asyncHandler(adminController.userDetail))
 adminRoutes.patch('/users/:userId', asyncHandler(adminController.updateUser))
+adminRoutes.post('/users/:userId/wallet-adjustments', asyncHandler(adminController.adjustWallet))
 
 adminRoutes.get('/tickets', asyncHandler(adminController.listTickets))
 adminRoutes.get('/tickets/:ticketId', asyncHandler(adminController.ticketDetail))
@@ -44,6 +55,12 @@ adminRoutes.get('/activity', asyncHandler(adminController.activity))
 adminRoutes.get('/notes', asyncHandler(adminController.listNotes))
 adminRoutes.post('/notes', asyncHandler(adminController.addNote))
 adminRoutes.delete('/notes/:noteId', asyncHandler(adminController.deleteNote))
+
+adminRoutes.get('/promotions', asyncHandler(adminController.listPromotions))
+adminRoutes.post('/promotions', asyncHandler(adminController.createPromotion))
+adminRoutes.get('/promotions/:code', asyncHandler(adminController.promotion))
+adminRoutes.patch('/promotions/:code', asyncHandler(adminController.updatePromotion))
+adminRoutes.delete('/promotions/:code', asyncHandler(adminController.deletePromotion))
 
 adminRoutes.get('/settings/store', asyncHandler(adminController.storeSettings))
 adminRoutes.put('/settings/store', asyncHandler(adminController.updateStoreSettings))

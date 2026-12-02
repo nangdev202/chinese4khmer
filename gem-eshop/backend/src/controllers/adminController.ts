@@ -5,11 +5,12 @@ import { authService } from '../services/authService.js'
 import { orderService } from '../services/orderService.js'
 import { storeSettings } from '../services/storeSettings.js'
 import { supportService } from '../services/supportService.js'
+import { HttpError } from '../errors/httpError.js'
 import { sendCsv } from '../utils/csv.js'
 import { idSchema, pageQuery, searchText } from '../utils/validation.js'
 
 const orderStatus = z.enum(['Awaiting payment', 'Paid', 'Failed'])
-const paymentMethod = z.enum(['khqr', 'card', 'telegram'])
+const orderPaymentMethod = z.enum(['khqr', 'card', 'telegram', 'wallet'])
 const ticketStatus = z.enum(['Open', 'Answered', 'Closed'])
 const emptyToUndefined = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
@@ -33,7 +34,7 @@ const productFields = z.object({
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional().or(z.literal('').transform(() => undefined))
 const orderFilter = pageQuery.extend({
   status: emptyToUndefined(orderStatus),
-  method: emptyToUndefined(paymentMethod),
+  method: emptyToUndefined(orderPaymentMethod),
   q: searchText,
   from: day,
   to: day,
@@ -51,6 +52,10 @@ export const adminController = {
   async dashboard(req: Request, res: Response) {
     const { days } = z.object({ days: z.coerce.number().int().min(7).max(90).default(30) }).parse(req.query)
     res.json(await adminService.dashboard(days))
+  },
+
+  async balances(_req: Request, res: Response) {
+    res.json(await adminService.balances())
   },
 
   integrations(_req: Request, res: Response) {
@@ -114,6 +119,65 @@ export const adminController = {
     res.json({ product: await adminService.updateProduct(productId.parse(req.params.productId), input) })
   },
 
+  async createCategory(req: Request, res: Response) {
+    const { name } = z.object({ name: z.string().trim().min(2).max(50) }).parse(req.body)
+    res.status(201).json({ categories: await adminService.createCategory(name) })
+  },
+
+  async bulkProducts(req: Request, res: Response) {
+    const { ids, isActive } = z.object({ ids: z.array(productId).min(1).max(200), isActive: z.boolean() }).parse(req.body)
+    res.json(await adminService.setProductsActive(ids, isActive))
+  },
+
+  // --- Inventory -------------------------------------------------------------
+  async inventory(req: Request, res: Response) {
+    const filter = pageQuery.extend({
+      q: searchText,
+      category: searchText,
+      level: emptyToUndefined(z.enum(['tracked', 'unlimited', 'low', 'out', 'attention'])),
+    }).parse(req.query)
+    const [page, summary] = await Promise.all([adminService.inventory(filter), adminService.inventorySummary()])
+    res.json({ ...page, summary })
+  },
+
+  async inventoryDetail(req: Request, res: Response) {
+    res.json(await adminService.inventoryDetail(productId.parse(req.params.productId)))
+  },
+
+  async configureStock(req: Request, res: Response) {
+    const settings = z.object({
+      stockMode: z.enum(['unlimited', 'count', 'codes']).optional(),
+      lowStockThreshold: z.coerce.number().int().min(0).max(100_000).optional(),
+    }).parse(req.body)
+    res.json(await adminService.configureStock(productId.parse(req.params.productId), settings, actor(res)))
+  },
+
+  async adjustStock(req: Request, res: Response) {
+    const change = z.object({
+      mode: z.enum(['add', 'remove', 'set']),
+      quantity: z.coerce.number().int().min(0).max(1_000_000),
+      note: z.string().trim().max(300).optional(),
+    }).refine((value) => value.mode === 'set' || value.quantity > 0, 'Quantity must be at least 1').parse(req.body)
+    res.json(await adminService.adjustStock(productId.parse(req.params.productId), change, actor(res)))
+  },
+
+  async addCodes(req: Request, res: Response) {
+    const { codes, note } = z.object({
+      codes: z.string().max(500_000),
+      note: z.string().trim().max(300).optional(),
+    }).parse(req.body)
+    // One code per line; blank lines and surrounding spaces are ignored, duplicates in the paste collapse.
+    const list = [...new Set(codes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
+    if (!list.length) throw new HttpError(400, 'Paste at least one code (one per line)')
+    if (list.length > 5000) throw new HttpError(400, 'Add at most 5,000 codes at a time')
+    if (list.some((code) => code.length > 2000)) throw new HttpError(400, 'Each code must be under 2,000 characters')
+    res.status(201).json(await adminService.addCodes(productId.parse(req.params.productId), list, actor(res), note || undefined))
+  },
+
+  async voidCode(req: Request, res: Response) {
+    res.json(await adminService.voidCode(productId.parse(req.params.productId), idSchema.parse(req.params.codeId), actor(res)))
+  },
+
   // --- Users -----------------------------------------------------------------
   async listUsers(req: Request, res: Response) {
     const filter = pageQuery.extend({
@@ -134,6 +198,15 @@ export const adminController = {
       status: z.enum(['active', 'suspended']).optional(),
     }).parse(req.body)
     res.json(await adminService.updateUser(idSchema.parse(req.params.userId), actor(res), changes))
+  },
+
+  async adjustWallet(req: Request, res: Response) {
+    const body = z.object({
+      amount: z.number().min(-1_000_000).max(1_000_000)
+        .refine((value) => value !== 0 && Math.round(value * 100) === value * 100, 'Use a non-zero amount in whole cents'),
+      description: z.string().trim().min(3).max(255),
+    }).parse(req.body)
+    res.json(await adminService.adjustWallet(idSchema.parse(req.params.userId), actor(res), body.amount, body.description))
   },
 
   // --- Support ---------------------------------------------------------------
@@ -233,6 +306,10 @@ export const adminController = {
       announcementKm: z.string().trim().max(200).optional(),
       orderingEnabled: z.boolean().optional(),
       orderingPausedMessage: z.string().trim().min(1).max(300).optional(),
+      methodKhqr: z.boolean().optional(),
+      methodCard: z.boolean().optional(),
+      methodTelegram: z.boolean().optional(),
+      methodWallet: z.boolean().optional(),
     }).parse(req.body)
     res.json(await storeSettings.update(changes, actor(res)))
   },
@@ -240,9 +317,16 @@ export const adminController = {
   // --- Promotions ------------------------------------------------------------
   async listPromotions(req: Request, res: Response) {
     const { q, isActive } = req.query
-    res.json(await adminService.listPromotions(
-      q ? { q: String(q), isActive: isActive === 'true' } : { isActive: undefined }
-    ))
+    const promotions = await adminService.listPromotions({
+      q: q ? String(q) : undefined,
+      isActive: isActive === 'true' ? true : isActive === 'false' ? false : undefined,
+    })
+    res.json({ promotions })
+  },
+
+  async promotion(req: Request, res: Response) {
+    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
+    res.json(await adminService.promotion(params.code))
   },
 
   async createPromotion(req: Request, res: Response) {
@@ -262,7 +346,7 @@ export const adminController = {
   },
 
   async updatePromotion(req: Request, res: Response) {
-    const params = z.object({ id: z.string().trim() }).parse(req.params)
+    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
     const body = z.object({
       code: z.string().trim().optional(),
       type: z.enum(['percentage', 'fixed']).optional(),
@@ -271,7 +355,7 @@ export const adminController = {
       maxUses: z.coerce.number().optional().transform((v) => v ?? null),
       isActive: z.boolean().optional(),
     }).parse(req.body)
-    const promotion = await adminService.updatePromotion(params.id, {
+    const promotion = await adminService.updatePromotion(params.code, {
       code: body.code,
       type: body.type,
       value: body.value,
@@ -283,8 +367,8 @@ export const adminController = {
   },
 
   async deletePromotion(req: Request, res: Response) {
-    const params = z.object({ id: z.string().trim() }).parse(req.params)
-    await adminService.deletePromotion(params.id)
+    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
+    await adminService.deletePromotion(params.code)
     res.json({ ok: true })
   },
 

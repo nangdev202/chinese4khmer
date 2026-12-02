@@ -8,6 +8,7 @@ import { paymentRoutes } from './paymentRoutes.js'
 import { storeRoutes } from './storeRoutes.js'
 import { supportRoutes } from './supportRoutes.js'
 import { wishlistRoutes } from './wishlistRoutes.js'
+import { walletRoutes } from './walletRoutes.js'
 
 /** Every API route, mounted under /api by createApp(). */
 export const apiRoutes = Router()
@@ -23,6 +24,7 @@ apiRoutes.get('/health', async (_req, res) => {
 apiRoutes.use('/auth', authRoutes)
 apiRoutes.use('/products', catalogRoutes)
 apiRoutes.use('/wishlist', wishlistRoutes)
+apiRoutes.use('/wallet', walletRoutes)
 apiRoutes.use('/orders', orderRoutes)
 apiRoutes.use('/admin', adminRoutes)
 apiRoutes.use('/payments', paymentRoutes)

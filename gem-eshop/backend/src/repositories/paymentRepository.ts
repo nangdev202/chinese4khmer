@@ -2,6 +2,8 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/prom
 import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
 import { recordOrderEvent } from '../services/orderEvents.js'
+import { inventoryRepository } from './inventoryRepository.js'
+import { insertWalletEntry, lockWalletBalance } from './walletRepository.js'
 import type { EventSource, PaymentMethod, PaymentProvider } from '../types/payments.js'
 
 /**
@@ -76,6 +78,19 @@ async function lockOrderStatus(connection: PoolConnection, orderId: string | num
     [orderId],
   )
   return orders[0]?.status
+}
+
+async function lockOrder(connection: PoolConnection, orderId: string | number) {
+  const [orders] = await connection.execute<Array<RowDataPacket & {
+    status: string
+    userId: number
+    orderType: string
+    total: number | string
+  }>>(
+    'SELECT status, userId, orderType, total FROM orders WHERE id = ? FOR UPDATE',
+    [orderId],
+  )
+  return orders[0]
 }
 
 export const paymentRepository = {
@@ -324,7 +339,9 @@ export const paymentRepository = {
         )
         const attempt = rows[0] ? toAttempt(rows[0]) : undefined
         if (!attempt) throw new HttpError(404, 'Payment attempt not found')
-        const currentStatus = await lockOrderStatus(connection, attempt.orderId)
+        const order = await lockOrder(connection, attempt.orderId)
+        const currentStatus = order?.status
+        if (!order) throw new HttpError(404, 'Order not found')
         if (currentStatus === 'Paid') return { updated: false, currentStatus, orderId: attempt.orderId }
 
         await connection.execute(
@@ -344,6 +361,17 @@ export const paymentRepository = {
           "UPDATE orders SET status = 'Paid', paidAt = ?, paymentMethod = ? WHERE id = ?",
           [transaction.paidAt, attempt.method, attempt.orderId],
         )
+        if (order.orderType === 'wallet_topup') {
+          await lockWalletBalance(connection, order.userId)
+          await insertWalletEntry(connection, {
+            userId: order.userId,
+            amount: Number(order.total),
+            entryType: 'topup',
+            description: `Wallet top-up order #${attempt.orderId}`,
+            orderId: attempt.orderId,
+            idempotencyKey: `topup:${attempt.orderId}`,
+          })
+        }
         await recordOrderEvent(connection, {
           orderId: attempt.orderId,
           type: 'payment.paid',
@@ -359,6 +387,9 @@ export const paymentRepository = {
             ...(transaction.payer ? { payer: transaction.payer } : {}),
           },
         })
+        if (order.orderType !== 'wallet_topup') {
+          await inventoryRepository.consumeForOrder(connection, Number(attempt.orderId), attempt.method)
+        }
         return { updated: true, currentStatus: 'Paid', orderId: attempt.orderId }
       })
     } catch (error) {

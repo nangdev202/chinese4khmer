@@ -2,6 +2,7 @@ import type { StoreOrder } from '../types/store'
 import type {
   ActivityEvent,
   AdminNote,
+  AdminPromotion,
   AdminSearchResults,
   PendingDelivery,
   StoreSettings,
@@ -9,6 +10,10 @@ import type {
   AdminProduct,
   AdminUser,
   DashboardStats,
+  InventoryDetail,
+  InventoryItem,
+  InventorySummary,
+  StockMode,
   Integrations,
   NotificationRecord,
   OrderEvent,
@@ -18,8 +23,10 @@ import type {
   SupportTicket,
   TicketStatus,
   Transaction,
+  BalanceOverview,
 } from '../types/admin'
 import { apiRequest, apiUrl, jsonBody } from './client'
+import type { WalletAccount } from '../types/store'
 
 export type Query = Record<string, string | number | undefined>
 
@@ -39,6 +46,9 @@ const id = encodeURIComponent
 export const adminApi = {
   dashboard(days = 30) {
     return apiRequest<DashboardStats>(`/admin/dashboard${toQuery({ days })}`)
+  },
+  balances() {
+    return apiRequest<BalanceOverview>('/admin/balances')
   },
   integrations() {
     return apiRequest<Integrations>('/admin/integrations')
@@ -81,16 +91,51 @@ export const adminApi = {
   async updateProduct(productId: string, changes: Partial<ProductInput>) {
     return (await apiRequest<{ product: AdminProduct }>(`/admin/products/${id(productId)}`, jsonBody('PATCH', changes))).product
   },
+  setProductsActive(ids: string[], isActive: boolean) {
+    return apiRequest<{ updated: number }>('/admin/products/bulk', jsonBody('POST', { ids, isActive }))
+  },
+  async createCategory(name: string) {
+    return (await apiRequest<{ categories: { name: string; products: number }[] }>('/admin/categories', jsonBody('POST', { name }))).categories
+  },
+
+  // Inventory
+  inventory(query?: Query) {
+    return apiRequest<Paged<InventoryItem> & { summary: InventorySummary }>(`/admin/inventory${toQuery(query)}`)
+  },
+  inventoryDetail(productId: string) {
+    return apiRequest<InventoryDetail>(`/admin/inventory/${id(productId)}`)
+  },
+  configureStock(productId: string, settings: { stockMode?: StockMode; lowStockThreshold?: number }) {
+    return apiRequest<InventoryDetail>(`/admin/inventory/${id(productId)}`, jsonBody('PATCH', settings))
+  },
+  adjustStock(productId: string, change: { mode: 'add' | 'remove' | 'set'; quantity: number; note?: string }) {
+    return apiRequest<InventoryDetail>(`/admin/inventory/${id(productId)}/adjustments`, jsonBody('POST', change))
+  },
+  addCodes(productId: string, codes: string, note?: string) {
+    return apiRequest<{ added: number; duplicates: number; detail: InventoryDetail }>(
+      `/admin/inventory/${id(productId)}/codes`,
+      jsonBody('POST', { codes, note }),
+    )
+  },
+  voidCode(productId: string, codeId: string) {
+    return apiRequest<InventoryDetail>(`/admin/inventory/${id(productId)}/codes/${id(codeId)}`, { method: 'DELETE' })
+  },
 
   // Users
   users(query?: Query) {
     return apiRequest<Paged<AdminUser>>(`/admin/users${toQuery(query)}`)
   },
   user(userId: string) {
-    return apiRequest<{ user: AdminUser; orders: StoreOrder[] }>(`/admin/users/${id(userId)}`)
+    return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(`/admin/users/${id(userId)}`)
   },
   updateUser(userId: string, changes: { isAdmin?: boolean; status?: AdminUser['status'] }) {
-    return apiRequest<{ user: AdminUser; orders: StoreOrder[] }>(`/admin/users/${id(userId)}`, jsonBody('PATCH', changes))
+    return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(`/admin/users/${id(userId)}`, jsonBody('PATCH', changes))
+  },
+  adjustWallet(userId: string, adjustment: { amount: number; description: string }) {
+    return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(
+      `/admin/users/${id(userId)}/wallet-adjustments`,
+      jsonBody('POST', adjustment),
+    )
   },
 
   // Support
@@ -153,7 +198,7 @@ export const adminApi = {
 
   // Promotions
   promotions(query?: Query) {
-    return apiRequest<{ promotions: AdminPromotion[] }>('/admin/promotions${toQuery(query)}')
+    return apiRequest<{ promotions: AdminPromotion[] }>(`/admin/promotions${toQuery(query)}`)
   },
   promotion(code: string) {
     return apiRequest<AdminPromotion>(`/admin/promotions/${code}`)

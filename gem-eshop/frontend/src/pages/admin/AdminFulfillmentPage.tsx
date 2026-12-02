@@ -6,7 +6,8 @@ import { adminApi } from '../../api'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
-import { SearchBox } from '../../components/panel/SearchBox'
+import { FilterBar } from '../../components/panel/FilterBar'
+import { RefreshButton } from '../../components/panel/RefreshButton'
 import { useAction, useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import type { PendingDelivery } from '../../types/admin'
@@ -85,12 +86,18 @@ export function AdminFulfillmentPage() {
   return (
     <>
       <PanelHeader
+        actions={<RefreshButton autoKey="fulfillment" loading={loading} onRefresh={reload} />}
+        crumb="Fulfillment"
         description="Paid items waiting for delivery, oldest first. Customers see what you send on their order page."
         title={<>Fulfillment {data && data.total > 0 && <span className="panel-count">{data.total}</span>}</>}
       />
-      <div className="panel-toolbar">
-        <SearchBox onChange={(q) => setFilters({ q })} placeholder="Order #, customer, product or player ID" value={filters.q} />
-      </div>
+      <FilterBar
+        noun="item"
+        onChange={setFilters}
+        search={{ placeholder: 'Order #, customer, product or player ID' }}
+        total={data?.total}
+        values={filters}
+      />
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
           <section className="panel-card panel-card-flush">

@@ -137,6 +137,7 @@ export async function ensureSchema() {
       name VARCHAR(100) NOT NULL,
       email VARCHAR(254) NOT NULL,
       itemCount INT NOT NULL DEFAULT 0,
+      orderType VARCHAR(30) NOT NULL DEFAULT 'purchase',
       total DECIMAL(10, 2) NOT NULL DEFAULT 0,
       status VARCHAR(50) NOT NULL DEFAULT 'Awaiting payment',
       paymentReference VARCHAR(255) NULL,
@@ -153,6 +154,7 @@ export async function ensureSchema() {
   await ensureColumn(connection, 'orders', 'name', "VARCHAR(100) NOT NULL DEFAULT ''")
   await ensureColumn(connection, 'orders', 'email', "VARCHAR(254) NOT NULL DEFAULT ''")
   await ensureColumn(connection, 'orders', 'itemCount', 'INT NOT NULL DEFAULT 0')
+  await ensureColumn(connection, 'orders', 'orderType', "VARCHAR(30) NOT NULL DEFAULT 'purchase'")
   await ensureColumn(connection, 'orders', 'paymentReference', 'VARCHAR(255) NULL')
   await ensureColumn(connection, 'orders', 'paymentQr', 'TEXT NULL')
   await ensureColumn(connection, 'orders', 'paymentExpiresAt', 'DATETIME NULL')
@@ -231,6 +233,39 @@ export async function ensureSchema() {
       KEY idx_order_events_type (type, createdAt),
       CONSTRAINT fk_order_events_order FOREIGN KEY (orderId) REFERENCES orders(id) ON DELETE CASCADE,
       CONSTRAINT fk_order_events_actor FOREIGN KEY (actorUserId) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS wallet_ledger (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      userId INT NOT NULL,
+      amount DECIMAL(12, 2) NOT NULL,
+      entryType VARCHAR(30) NOT NULL,
+      description VARCHAR(255) NOT NULL,
+      orderId INT NULL,
+      actorUserId INT NULL,
+      idempotencyKey VARCHAR(160) NOT NULL UNIQUE,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_wallet_ledger_user_created (userId, createdAt),
+      CONSTRAINT fk_wallet_ledger_user FOREIGN KEY (userId) REFERENCES users(id),
+      CONSTRAINT fk_wallet_ledger_order FOREIGN KEY (orderId) REFERENCES orders(id),
+      CONSTRAINT fk_wallet_ledger_actor FOREIGN KEY (actorUserId) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS payment_refunds (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      orderId INT NOT NULL,
+      provider VARCHAR(30) NOT NULL,
+      providerRefundId VARCHAR(255) NOT NULL,
+      amount DECIMAL(14, 2) NOT NULL,
+      currency CHAR(3) NOT NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_payment_refunds_provider_id (provider, providerRefundId),
+      KEY idx_payment_refunds_order (orderId, createdAt),
+      CONSTRAINT fk_payment_refunds_order FOREIGN KEY (orderId) REFERENCES orders(id)
     ) ENGINE=InnoDB
   `)
 
@@ -370,6 +405,51 @@ export async function ensureSchema() {
       updatedBy INT NULL,
       updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       CONSTRAINT fk_store_settings_user FOREIGN KEY (updatedBy) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  // Inventory. stockMode: 'unlimited' (not tracked), 'count' (a number the admin maintains) or
+  // 'codes' (stock = available codes in product_codes, delivered automatically once paid).
+  await ensureColumn(connection, 'products', 'stockMode', "VARCHAR(10) NOT NULL DEFAULT 'unlimited'")
+  await ensureColumn(connection, 'products', 'stock', 'INT NOT NULL DEFAULT 0')
+  await ensureColumn(connection, 'products', 'lowStockThreshold', 'INT NOT NULL DEFAULT 5')
+
+  // Every stock change (restock, adjustment, sale, release) with who made it and why.
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      productId VARCHAR(100) NOT NULL,
+      delta INT NOT NULL,
+      stockAfter INT NOT NULL,
+      reason VARCHAR(20) NOT NULL,
+      orderId INT NULL,
+      actorUserId INT NULL,
+      note VARCHAR(300) NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_stock_movements_product (productId, createdAt),
+      KEY idx_stock_movements_order (orderId, productId),
+      CONSTRAINT fk_stock_movements_product FOREIGN KEY (productId) REFERENCES products(id) ON DELETE CASCADE,
+      CONSTRAINT fk_stock_movements_actor FOREIGN KEY (actorUserId) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  // Pre-loaded codes / keys for auto-delivery. codeHash blocks duplicates per product.
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS product_codes (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      productId VARCHAR(100) NOT NULL,
+      code TEXT NOT NULL,
+      codeHash CHAR(64) NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'available',
+      orderItemId INT NULL,
+      addedBy INT NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      usedAt DATETIME NULL,
+      UNIQUE KEY uq_product_codes_hash (productId, codeHash),
+      KEY idx_product_codes_available (productId, status, id),
+      CONSTRAINT fk_product_codes_product FOREIGN KEY (productId) REFERENCES products(id) ON DELETE CASCADE,
+      CONSTRAINT fk_product_codes_item FOREIGN KEY (orderItemId) REFERENCES order_items(id) ON DELETE SET NULL,
+      CONSTRAINT fk_product_codes_user FOREIGN KEY (addedBy) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB
   `)
 

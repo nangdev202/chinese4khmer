@@ -84,7 +84,7 @@ const envSchema = z.object({
   // Chat or group ID that receives payment alerts (e.g. 123456789 or -1001234567890).
   TELEGRAM_ADMIN_CHAT_ID: optionalString(64),
   // Comma-separated event types to alert on; see services/notifications/alertMessages.ts.
-  TELEGRAM_ALERT_EVENTS: z.string().default('order.created,payment.paid,payment.failed,payment.mismatch,payment.refunded,order.status_changed,support.created,support.reply'),
+  TELEGRAM_ALERT_EVENTS: z.string().default('order.created,payment.paid,payment.failed,payment.mismatch,payment.refunded,order.status_changed,support.created,support.reply,stock.low'),
   // Telegram payments: Stars (XTR) by default, which Telegram requires for digital goods.
   // Set a provider token from @BotFather > Payments to charge USD through a card provider instead.
   TELEGRAM_PAYMENTS_ENABLED: z.stringbool().default(true),

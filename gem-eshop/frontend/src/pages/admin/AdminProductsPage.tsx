@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Eye, EyeOff, Package, Pencil, Plus, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { Pagination } from '../../components/panel/Pagination'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
-import { SearchBox } from '../../components/panel/SearchBox'
+import { FilterBar } from '../../components/panel/FilterBar'
+import { RefreshButton } from '../../components/panel/RefreshButton'
+import { SortHeader } from '../../components/panel/SortHeader'
 import { StatusBadge } from '../../components/panel/StatusBadge'
+import { StockBadge } from '../../components/panel/StockBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import type { AdminProduct, ProductInput } from '../../types/admin'
 import { formatAmount } from '../../utils/format'
 
-const FILTERS = ['q', 'category', 'status'] as const
+const FILTERS = ['q', 'category', 'status', 'sort', 'pageSize'] as const
 const PAGE_SIZE = 25
 
 const emptyProduct: ProductInput = {
@@ -47,6 +51,7 @@ function ProductEditor({ product, categories, artIds, onClose, onSaved }: {
     ? { ...product, badge: product.badge ?? '', sourceUrl: product.sourceUrl ?? '' }
     : { ...emptyProduct, category: categories[0] ?? '' })
   const [idEdited, setIdEdited] = useState(false)
+  const [newCategory, setNewCategory] = useState<string | null>(categories.length ? null : '')
   const { pending, error, run } = useAction()
 
   function set<K extends keyof ProductInput>(key: K, value: ProductInput[K]) {
@@ -63,9 +68,14 @@ function ProductEditor({ product, categories, artIds, onClose, onSaved }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const saved = await run(() => {
-      if (creating) return adminApi.createProduct(form)
-      const { id: _id, ...changes } = form
+    const saved = await run(async () => {
+      const category = newCategory?.trim()
+      if (category) {
+        if (!categories.includes(category)) await adminApi.createCategory(category)
+      }
+      const input = category ? { ...form, category } : form
+      if (creating) return adminApi.createProduct(input)
+      const { id: _id, ...changes } = input
       return adminApi.updateProduct(product.id, changes)
     })
     if (saved) onSaved(saved)
@@ -82,6 +92,7 @@ function ProductEditor({ product, categories, artIds, onClose, onSaved }: {
           {!creating && product.managedBy === 'seed' && (
             <p className="panel-hint">Saving takes this product over from the catalog seed (src/data/catalog.ts), so restarts no longer overwrite your changes.</p>
           )}
+          {creating && <p className="panel-hint">New products are not stock-tracked. After creating, set a stock count or upload codes in Inventory.</p>}
           <label className="panel-field"><span>Name</span>
             <input className="panel-input" maxLength={255} onChange={(event) => set('name', event.target.value)} required value={form.name} />
           </label>
@@ -97,9 +108,22 @@ function ProductEditor({ product, categories, artIds, onClose, onSaved }: {
           </label>
           <div className="panel-field-row">
             <label className="panel-field"><span>Category</span>
-              <select className="panel-select" onChange={(event) => set('category', event.target.value)} required value={form.category}>
-                {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-              </select>
+              {newCategory === null ? (
+                <select
+                  className="panel-select"
+                  onChange={(event) => (event.target.value === '__new' ? setNewCategory('') : set('category', event.target.value))}
+                  required
+                  value={form.category}
+                >
+                  {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                  <option value="__new">+ New category…</option>
+                </select>
+              ) : (
+                <span className="panel-inline-field">
+                  <input aria-label="New category name" autoFocus className="panel-input" maxLength={50} minLength={2} onChange={(event) => setNewCategory(event.target.value)} placeholder="New category name" required value={newCategory} />
+                  {categories.length > 0 && <button className="panel-button panel-button-small" onClick={() => setNewCategory(null)} type="button">Cancel</button>}
+                </span>
+              )}
             </label>
             <label className="panel-field"><span>Price (USD)</span>
               <input className="panel-input" min={0} onChange={(event) => set('price', Number(event.target.value))} required step="0.01" type="number" value={form.price} />
@@ -151,10 +175,12 @@ function ProductEditor({ product, categories, artIds, onClose, onSaved }: {
 
 export function AdminProductsPage() {
   const [filters, setFilters] = useSearchFilters(FILTERS)
-  const query = { q: filters.q, category: filters.category, status: filters.status, page: filters.page, pageSize: PAGE_SIZE }
+  const query = { q: filters.q, category: filters.category, status: filters.status, sort: filters.sort, page: filters.page, pageSize: Number(filters.pageSize) || PAGE_SIZE }
+  const sortProps = { sort: filters.sort, onSort: (sort: string) => setFilters({ sort }) }
   const { data, loading, error, reload } = useAsync(() => adminApi.products(query), JSON.stringify(query))
   const categories = useAsync(() => adminApi.categories(), 'categories')
   const [editing, setEditing] = useState<AdminProduct | 'new' | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const toggle = useAction()
   const categoryNames = categories.data?.map((category) => category.name) ?? []
   const artIds = [...new Set(data?.items.map((product) => product.art) ?? [])].sort()
@@ -163,25 +189,58 @@ export function AdminProductsPage() {
     if (await toggle.run(() => adminApi.updateProduct(product.id, { isActive: !product.isActive }))) reload()
   }
 
+  async function setSelectedVisible(isActive: boolean) {
+    const ids = [...selected]
+    if (!isActive && !window.confirm(`Hide ${ids.length} product${ids.length === 1 ? '' : 's'} from the store?`)) return
+    if (await toggle.run(() => adminApi.setProductsActive(ids, isActive))) {
+      setSelected(new Set())
+      reload()
+    }
+  }
+
+  function select(id: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const pageIds = data?.items.map((product) => product.id) ?? []
+  const allOnPage = pageIds.length > 0 && pageIds.every((productId) => selected.has(productId))
+
   return (
     <>
       <PanelHeader
-        actions={<button className="panel-button panel-button-primary" disabled={!categoryNames.length} onClick={() => setEditing('new')} type="button"><Plus size={15} aria-hidden="true" /> New product</button>}
+        actions={(
+          <>
+            <RefreshButton loading={loading} onRefresh={reload} />
+            <button className="panel-button panel-button-primary" disabled={!categoryNames.length} onClick={() => setEditing('new')} type="button"><Plus size={15} aria-hidden="true" /> New product</button>
+          </>
+        )}
         description="Prices, descriptions and visibility. Hidden products stay on past orders."
         title="Products"
       />
-      <div className="panel-toolbar">
-        <SearchBox onChange={(q) => setFilters({ q })} placeholder="Search name or ID" value={filters.q} />
-        <select aria-label="Category" className="panel-select" onChange={(event) => setFilters({ category: event.target.value })} value={filters.category}>
-          <option value="">All categories</option>
-          {categories.data?.map((category) => <option key={category.name} value={category.name}>{category.name} ({category.products})</option>)}
-        </select>
-        <select aria-label="Visibility" className="panel-select" onChange={(event) => setFilters({ status: event.target.value })} value={filters.status}>
-          <option value="">Visible &amp; hidden</option>
-          <option value="active">Visible</option>
-          <option value="hidden">Hidden</option>
-        </select>
-      </div>
+      <FilterBar
+        noun="product"
+        onChange={setFilters}
+        search={{ placeholder: 'Search name or ID' }}
+        selects={[
+          { key: 'category', label: 'Category', allLabel: 'All', options: categories.data?.map((category) => ({ value: category.name, label: `${category.name} (${category.products})` })) ?? [] },
+          { key: 'status', label: 'Visibility', allLabel: 'Any', options: [{ value: 'active', label: 'Visible' }, { value: 'hidden', label: 'Hidden' }] },
+        ]}
+        total={data?.total}
+        values={filters}
+      />
+      {selected.size > 0 && (
+        <div className="panel-bulk-bar" role="region" aria-label="Bulk actions">
+          <b>{selected.size} selected</b>
+          <button className="panel-button panel-button-small" disabled={toggle.pending} onClick={() => void setSelectedVisible(true)} type="button"><Eye size={13} aria-hidden="true" /> Show in store</button>
+          <button className="panel-button panel-button-small" disabled={toggle.pending} onClick={() => void setSelectedVisible(false)} type="button"><EyeOff size={13} aria-hidden="true" /> Hide</button>
+          <button className="panel-button panel-button-small" onClick={() => setSelected(new Set())} type="button">Clear</button>
+        </div>
+      )}
       {toggle.error && <p className="form-error" role="alert">{toggle.error}</p>}
       <PanelState error={error} hasData={Boolean(data)} loading={loading} onRetry={reload}>
         {data && (
@@ -189,10 +248,30 @@ export function AdminProductsPage() {
             {data.items.length ? (
               <div className="panel-table-wrap">
                 <table className="panel-table">
-                  <thead><tr><th>Product</th><th>Category</th><th className="num">Price</th><th className="num">Sold</th><th>Visibility</th><th aria-label="Actions" /></tr></thead>
+                  <thead>
+                    <tr>
+                      <th className="panel-check-cell">
+                        <input
+                          aria-label="Select all on this page"
+                          checked={allOnPage}
+                          onChange={(event) => pageIds.forEach((productId) => select(productId, event.target.checked))}
+                          type="checkbox"
+                        />
+                      </th>
+                      <SortHeader field="name" first="asc" label="Product" {...sortProps} />
+                      <SortHeader field="category" first="asc" label="Category" {...sortProps} />
+                      <SortHeader field="price" label="Price" numeric {...sortProps} />
+                      <SortHeader field="stock" first="asc" label="Stock" {...sortProps} />
+                      <SortHeader field="sold" label="Sold" numeric {...sortProps} />
+                      <th>Visibility</th><th aria-label="Actions" />
+                    </tr>
+                  </thead>
                   <tbody>
                     {data.items.map((product) => (
-                      <tr key={product.id}>
+                      <tr className={selected.has(product.id) ? 'is-selected' : undefined} key={product.id}>
+                        <td className="panel-check-cell">
+                          <input aria-label={`Select ${product.name}`} checked={selected.has(product.id)} onChange={(event) => select(product.id, event.target.checked)} type="checkbox" />
+                        </td>
                         <td>
                           <div className="panel-product-cell">
                             <img alt="" loading="lazy" src={product.image} />
@@ -201,6 +280,7 @@ export function AdminProductsPage() {
                         </td>
                         <td>{product.category}</td>
                         <td className="num">{formatAmount(product.price)}<small>{product.priceLabel}</small></td>
+                        <td><Link className="panel-plain-link" title="Manage stock" to={`/admin/inventory/${product.id}`}><StockBadge level={product.stockLevel} stock={product.stock} /></Link></td>
                         <td className="num">{product.sold}</td>
                         <td>
                           {product.sourceUrl
@@ -221,7 +301,7 @@ export function AdminProductsPage() {
                 </table>
               </div>
             ) : <EmptyState icon={<Package size={20} />} title="No products match these filters" />}
-            <Pagination onPage={(page) => setFilters({ page })} page={data.page} pageSize={data.pageSize} total={data.total} />
+            <Pagination onPage={(page) => setFilters({ page })} onPageSize={(pageSize) => setFilters({ pageSize })} page={data.page} pageSize={data.pageSize} total={data.total} />
           </section>
         )}
       </PanelState>

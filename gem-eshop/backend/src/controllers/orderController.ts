@@ -15,7 +15,7 @@ export const orderController = {
       name: z.string().trim().min(1).max(100),
       email: z.string().email(),
       items: z.array(itemSchema).min(1).max(100),
-      paymentMethod: z.enum(['khqr', 'card', 'telegram']).default('khqr'),
+      paymentMethod: z.enum(['khqr', 'card', 'telegram', 'wallet']).default('khqr'),
     }).parse(req.body)
     const order = await orderService.create(
       res.locals.user!.userId,

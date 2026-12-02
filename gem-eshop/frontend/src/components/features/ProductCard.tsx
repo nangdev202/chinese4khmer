@@ -37,7 +37,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
   const badgeColor = getBadgeColor(product)
   
   return (
-    <button className="product-card" type="button" onClick={() => onSelect(product)}>
+    <button className={`product-card${product.availability === 'out_of_stock' ? ' is-sold-out' : ''}`} type="button" onClick={() => onSelect(product)}>
       <div className="product-card-art-wrap">
         <ProductArt product={product} />
         {product.badge && (
@@ -45,6 +45,10 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
             <BadgeIcon color={badgeColor} />
             {productBadge(product.badge)}
           </span>
+        )}
+        {product.availability === 'out_of_stock' && <span className="product-stock-flag is-out">{t('soldOut')}</span>}
+        {product.availability === 'low_stock' && product.stockLeft !== undefined && (
+          <span className="product-stock-flag is-low">{t('onlyLeft', { count: product.stockLeft })}</span>
         )}
         <span className="product-quick">
           {t('viewDetails')} <ArrowUpRight size={14} />

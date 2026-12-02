@@ -16,6 +16,7 @@ export const ALERT_EVENT_TYPES = [
   'order.delivered',
   'support.created',
   'support.reply',
+  'stock.low',
 ] as const
 
 const titles: Record<string, string> = {

@@ -1,6 +1,7 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
-import { iso, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import { stockLevel, type StockLevel, type StockMode } from './inventoryRepository.js'
+import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
 
 /** A product as managed in the admin panel (includes inactive products and sales figures). */
 export type AdminProduct = {
@@ -17,6 +18,9 @@ export type AdminProduct = {
   sourceUrl?: string
   isActive: boolean
   managedBy: 'seed' | 'admin'
+  stockMode: StockMode
+  stock: number
+  stockLevel: StockLevel
   sold: number
   updatedAt: string
 }
@@ -49,6 +53,9 @@ type ProductRow = RowDataPacket & {
   sourceUrl: string | null
   isActive: number | boolean
   managedBy: string
+  stockMode: string
+  stock: number
+  lowStockThreshold: number
   sold: number | string | null
   updatedAt: Date | string
 }
@@ -68,6 +75,9 @@ function toProduct(row: ProductRow): AdminProduct {
     sourceUrl: row.sourceUrl ?? undefined,
     isActive: Boolean(row.isActive),
     managedBy: row.managedBy === 'admin' ? 'admin' : 'seed',
+    stockMode: (['count', 'codes'].includes(row.stockMode) ? row.stockMode : 'unlimited') as StockMode,
+    stock: Number(row.stock),
+    stockLevel: stockLevel(row.stockMode, Number(row.stock), Number(row.lowStockThreshold)),
     sold: Number(row.sold ?? 0),
     updatedAt: iso(row.updatedAt)!,
   }
@@ -75,7 +85,7 @@ function toProduct(row: ProductRow): AdminProduct {
 
 const SELECT = `
   SELECT p.id, p.name, c.name AS category, p.price, p.priceLabel, p.badge, p.art, p.image, p.symbol,
-         p.detail, p.sourceUrl, p.isActive, p.managedBy, p.updatedAt,
+         p.detail, p.sourceUrl, p.isActive, p.managedBy, p.stockMode, p.stock, p.lowStockThreshold, p.updatedAt,
          (SELECT COUNT(*) FROM order_items oi JOIN orders o ON o.id = oi.orderId
           WHERE oi.productId = p.id AND o.status = 'Paid') AS sold
   FROM products p JOIN categories c ON c.id = p.categoryId
@@ -98,7 +108,7 @@ export const productAdminRepository = {
     const { limit, offset } = pageWindow(filter)
     const pool = await getMySQLPool()
     const [rows] = await pool.query<ProductRow[]>(
-      `${SELECT} ${where} ORDER BY c.name, p.name LIMIT ? OFFSET ?`,
+      `${SELECT} ${where} ${orderBy(filter.sort, { name: 'p.name', category: 'c.name', price: 'p.price', sold: 'sold', stock: 'p.stock', updatedAt: 'p.updatedAt' }, 'c.name, p.name', 'p.id')} LIMIT ? OFFSET ?`,
       [...values, limit, offset],
     )
     const [count] = await pool.query<(RowDataPacket & { total: number })[]>(
@@ -121,6 +131,24 @@ export const productAdminRepository = {
        LEFT JOIN products p ON p.categoryId = c.id GROUP BY c.id, c.name ORDER BY c.name`,
     )
     return rows.map((row) => ({ name: row.name, products: Number(row.products) }))
+  },
+
+  /** Adds a category. Returns false when the name or slug is taken. */
+  async createCategory(name: string) {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `category-${Date.now()}`
+    const pool = await getMySQLPool()
+    const [result] = await pool.execute<ResultSetHeader>('INSERT IGNORE INTO categories (name, slug) VALUES (?, ?)', [name, slug])
+    return result.affectedRows > 0
+  },
+
+  /** Shows or hides several products at once (marks them admin-managed). Returns how many changed. */
+  async setActive(ids: string[], isActive: boolean) {
+    const pool = await getMySQLPool()
+    const [result] = await pool.query<ResultSetHeader>(
+      "UPDATE products SET isActive = ?, managedBy = 'admin' WHERE id IN (?)",
+      [isActive, ids],
+    )
+    return result.affectedRows
   },
 
   /** Creates a product. Returns false when the category does not exist. */

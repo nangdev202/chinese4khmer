@@ -16,8 +16,8 @@ const generateQrBody = z.object({ orderId, currency: z.enum(['USD', 'KHR']).defa
 
 export const paymentController = {
   /** Every payment method and its public settings. */
-  config(_req: Request, res: Response) {
-    res.json(paymentService.publicConfig())
+  async config(_req: Request, res: Response) {
+    res.json(await paymentService.publicConfig())
   },
 
   /** KHQR-only settings (kept for older clients). */

@@ -15,7 +15,7 @@ export function MessageThread({
   locale?: string
 }) {
   return (
-    <ol className="message-thread">
+    <ol aria-live="polite" aria-relevant="additions text" className="message-thread" role="log">
       {messages.map((message) => (
         <li className={`message ${message.author === viewer ? 'message-mine' : 'message-theirs'}`} key={message.id}>
           <div className="message-meta">

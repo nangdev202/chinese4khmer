@@ -27,7 +27,7 @@ export function AccountOrdersPage({ orders, onPaymentStatusChange }: AccountOrde
 
   const pendingOrderCount = orders.filter((order) => order.status === 'Awaiting payment').length
   const paidOrderTotal = orders
-    .filter((order) => order.status === 'Paid')
+    .filter((order) => order.status === 'Paid' && order.orderType !== 'wallet_topup')
     .reduce((total, order) => total + order.total, 0)
 
   return (
@@ -66,7 +66,7 @@ export function AccountOrdersPage({ orders, onPaymentStatusChange }: AccountOrde
               </div>
               <dl className="account-order-details">
                 <div><dt>{t('orderDate')}</dt><dd>{formatDateTime(order.createdAt, locale)}</dd></div>
-                <div><dt>{t('orderItems')}</dt><dd>{order.itemCount}</dd></div>
+                <div><dt>{t('orderItems')}</dt><dd>{order.orderType === 'wallet_topup' ? t('walletTopupPayment') : order.itemCount}</dd></div>
                 <div><dt>{t('orderTotal')}</dt><dd>{formatPrice(order.total)}</dd></div>
               </dl>
               {order.status === 'Awaiting payment' && (

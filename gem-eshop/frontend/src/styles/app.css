@@ -4670,3 +4670,66 @@ html[lang='km'] .orders-heading h1 {
 @media (prefers-reduced-motion: reduce) {
   .payment-choice label { transition: none; }
 }
+
+/* --- Stock (storefront) ------------------------------------------------------------- */
+
+.product-stock-flag {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  padding: 6px 9px;
+  border-radius: 99px;
+  font-size: var(--text-micro);
+  font-weight: 700;
+}
+
+.product-stock-flag.is-out {
+  background: #242323;
+  color: #fff;
+}
+
+.product-stock-flag.is-low {
+  background: #fdf3dc;
+  color: #7a4f00;
+}
+
+.product-card.is-sold-out .product-art {
+  filter: grayscale(0.85);
+  opacity: 0.7;
+}
+
+.stock-note {
+  margin: 8px 0 0;
+  color: #8a5a00;
+  font-size: var(--text-small, 14px);
+  font-weight: 650;
+}
+
+.ordering-paused {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #f0d9a8;
+  border-radius: 11px;
+  background: #fdf3dc;
+  color: #6b4500;
+}
+
+.ordering-paused svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.ordering-paused span {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 760px) {
+  .product-stock-flag {
+    top: 12px;
+    right: 12px;
+  }
+}
