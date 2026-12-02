@@ -1,0 +1,59 @@
+# Render Blueprint for the API (https://render.com/docs/blueprint-spec).
+# The storefront is deployed separately on Vercel (frontend/vercel.json) and reaches this API via /api.
+services:
+  - type: web
+    name: gem-eshop-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Vercel rewrite -> Render load balancer: two proxies in front of the app.
+      - key: TRUST_PROXY
+        value: "2"
+      - key: JWT_SECRET
+        generateValue: true
+      # Your Vercel address, e.g. https://gem-eshop.vercel.app (used for CORS and payment return links).
+      - key: APP_URL
+        sync: false
+      # Aiven MySQL: copy host, port, user and password from the service's Overview page.
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_PORT
+        sync: false
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_DATABASE
+        value: defaultdb
+      - key: MYSQL_SSL
+        value: "true"
+      # Aiven "CA certificate" (PEM). Paste it as-is in the Render dashboard.
+      - key: MYSQL_SSL_CA
+        sync: false
+      # The free plan sleeps when idle; a webhook wakes it, long polling would not.
+      - key: TELEGRAM_BOT_UPDATES
+        value: webhook
+      - key: BAKONG_API_TOKEN
+        sync: false
+      - key: BAKONG_ACCOUNT_ID
+        sync: false
+      - key: BAKONG_MERCHANT_NAME
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ADMIN_CHAT_ID
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

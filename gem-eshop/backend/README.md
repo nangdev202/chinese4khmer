@@ -44,6 +44,14 @@ src/
 database/schema.sql   # Reference SQL schema
 ```
 
+## Deploy (free tier: Vercel + Render + Aiven)
+
+- `render.yaml` (repo root) deploys this API to Render; `frontend/vercel.json` deploys the store to Vercel and forwards `/api/*` to Render, so the login cookie stays on the store's domain.
+- Database: Aiven free MySQL. Set `MYSQL_SSL=true` and paste Aiven's CA certificate into `MYSQL_SSL_CA`. Tables are created on first start.
+- Render sets `PORT`; `API_PORT` is optional there. Keep `TRUST_PROXY=2` (Vercel + Render) so rate limits see real client IPs.
+- The free Render plan sleeps when idle: use `TELEGRAM_BOT_UPDATES=webhook` and register it once with Telegram `setWebhook` (URL `https://<api>.onrender.com/api/payments/telegram/webhook`, `secret_token` = `TELEGRAM_WEBHOOK_SECRET`).
+- Point the Stripe webhook straight at `https://<api>.onrender.com/api/payments/stripe/webhook`.
+
 ## Bakong notes
 
 - The Bakong API only accepts requests from Cambodian IP addresses.

@@ -23,9 +23,17 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('7d'),
   APP_URL: z.string().url().default('http://localhost:5173'),
-  API_PORT: z.coerce.number().int().positive().default(3001),
-  // Set to true when running behind a reverse proxy (nginx, Cloudflare) so rate limits see real client IPs.
-  TRUST_PROXY: z.stringbool().default(false),
+  // Hosts such as Render set PORT; API_PORT wins when both are set.
+  API_PORT: z.preprocess(
+    (value) => value === undefined || value === '' ? process.env.PORT : value,
+    z.coerce.number().int().positive().default(3001),
+  ),
+  // Behind reverse proxies, so rate limits see real client IPs: true = one proxy (nginx, Render),
+  // or the number of proxies in front (e.g. 2 for Vercel rewrite -> Render).
+  TRUST_PROXY: z.preprocess(
+    (value) => typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value,
+    z.union([z.number().int().min(0).max(5), z.stringbool()]).default(false),
+  ),
   TELEGRAM_CLIENT_ID: z.preprocess(
     (value) => value === '' ? undefined : value,
     z.string().regex(/^\d+$/).optional(),
@@ -98,6 +106,10 @@ const envSchema = z.object({
   MYSQL_DATABASE: z.string().regex(/^[A-Za-z0-9_]{1,64}$/).default('gem_eshop'),
   MYSQL_USER: z.string().default('root'),
   MYSQL_PASSWORD: z.string().default(''),
+  // TLS to the database (required by hosted MySQL such as Aiven). MYSQL_SSL_CA is the provider's
+  // CA certificate (PEM; "\n" escapes allowed). With a CA the server certificate is verified.
+  MYSQL_SSL: z.stringbool().default(false),
+  MYSQL_SSL_CA: optionalString(),
 })
 
 /**
