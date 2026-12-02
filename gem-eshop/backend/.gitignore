@@ -1,0 +1,9 @@
+node_modules
+dist
+*.log
+.DS_Store
+
+# Secrets: only the template is committed
+.env
+.env.*
+!.env.example

@@ -1,0 +1,33 @@
+import { z } from 'zod'
+
+/** Numeric database ID in a URL parameter or body (e.g. "42"). */
+export const idSchema = z.string().regex(/^[1-9]\d{0,15}$/, 'Invalid ID')
+
+/** ?page=&pageSize= for paginated admin lists. */
+export const pageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+})
+
+export type PageRequest = z.infer<typeof pageQuery>
+
+/** One page of a list plus the total number of matching rows. */
+export type Paged<T> = { items: T[]; total: number; page: number; pageSize: number }
+
+/** Optional trimmed search text; empty strings become undefined. */
+export const searchText = z.string().trim().max(100).optional().transform((value) => value || undefined)
+
+/** LIMIT/OFFSET for a page request. */
+export function pageWindow({ page, pageSize }: PageRequest) {
+  return { limit: pageSize, offset: (page - 1) * pageSize }
+}
+
+/** Converts DATETIME/TIMESTAMP values from mysql2 to ISO strings. */
+export function iso(value: Date | string | null | undefined) {
+  return value ? new Date(value).toISOString() : undefined
+}
+
+/** True for a MySQL duplicate-key error. */
+export function isDuplicateKey(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY'
+}

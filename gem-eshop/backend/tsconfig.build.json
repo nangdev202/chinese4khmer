@@ -1,0 +1,10 @@
+{
+  // Compiles src/ to plain JS for production: dist/index.js (and dist/scripts/*.js).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true
+  }
+}

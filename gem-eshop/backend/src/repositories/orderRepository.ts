@@ -1,0 +1,465 @@
+import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
+import { getMySQLPool } from '../database/pool.js'
+import { recordOrderEvent } from '../services/orderEvents.js'
+import { assertTransition } from '../services/orderStatus.js'
+import type { OrderStatus, PaymentMethod } from '../types/payments.js'
+import { iso, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+
+export type OrderItem = {
+  productId: string
+  productName: string
+  unitPrice: number
+  playerId?: string
+}
+
+type OrderRow = RowDataPacket & {
+  id: number
+  userId: number
+  name: string
+  email: string
+  itemCount: number
+  total: number
+  status: string
+  paymentReference: string | null
+  paymentQr: string | null
+  paymentExpiresAt: Date | string | null
+  paymentDeeplink: string | null
+  paymentCurrency: string | null
+  paymentAmount: number | string | null
+  paymentMethod: string | null
+  paidAt: Date | string | null
+  createdAt: Date | string
+  updatedAt: Date | string
+}
+
+export type OrderSummary = {
+  id: string
+  userId: string
+  name: string
+  email: string
+  itemCount: number
+  total: number
+  status: string
+  paymentReference?: string
+  paymentQr?: string
+  paymentExpiresAt?: string
+  paymentDeeplink?: string
+  paymentCurrency?: 'USD' | 'KHR'
+  paymentAmount?: number
+  paymentMethod?: PaymentMethod
+  paidAt?: string
+  createdAt: string
+}
+
+function parseOrderId(id: string): number | undefined {
+  if (!/^[1-9]\d*$/.test(id)) return undefined
+  const parsed = Number(id)
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}
+
+function toOrder(row: OrderRow): OrderSummary {
+  return {
+    id: String(row.id),
+    userId: String(row.userId),
+    name: row.name,
+    email: row.email,
+    itemCount: row.itemCount,
+    total: Number(row.total),
+    status: row.status,
+    paymentReference: row.paymentReference ?? undefined,
+    paymentQr: row.paymentQr ?? undefined,
+    paymentExpiresAt: row.paymentExpiresAt
+      ? new Date(row.paymentExpiresAt).toISOString()
+      : undefined,
+    paymentDeeplink: row.paymentDeeplink ?? undefined,
+    paymentCurrency: row.paymentCurrency === 'KHR' || row.paymentCurrency === 'USD' ? row.paymentCurrency : undefined,
+    paymentAmount: row.paymentAmount === null ? undefined : Number(row.paymentAmount),
+    paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? undefined,
+    paidAt: row.paidAt ? new Date(row.paidAt).toISOString() : undefined,
+    createdAt: new Date(row.createdAt).toISOString(),
+  }
+}
+
+/** One line of an order with its digital delivery. */
+export type OrderLine = {
+  id: string
+  productId: string
+  productName: string
+  unitPrice: number
+  playerId?: string
+  delivery: {
+    status: 'Pending' | 'Delivered'
+    data?: string
+    deliveredAt?: string
+  }
+}
+
+type OrderLineRow = RowDataPacket & {
+  id: number
+  productId: string
+  productName: string
+  unitPrice: number | string
+  playerId: string | null
+  deliveryStatus: string | null
+  deliveryData: string | null
+  deliveredAt: Date | string | null
+}
+
+export type OrderSearch = PageRequest & {
+  status?: OrderStatus
+  method?: PaymentMethod
+  q?: string
+  userId?: string
+  /** Inclusive YYYY-MM-DD bounds on the order date. */
+  from?: string
+  to?: string
+}
+
+/** A paid order line that still has to be delivered. */
+export type PendingDelivery = {
+  lineId: string
+  orderId: string
+  productId: string
+  productName: string
+  unitPrice: number
+  playerId?: string
+  draft?: string
+  customerName: string
+  customerEmail: string
+  paymentMethod?: PaymentMethod
+  paidAt?: string
+}
+
+export const orderRepository = {
+  async create(order: {
+    userId: number
+    name: string
+    email: string
+    items: OrderItem[]
+    total: number
+    paymentMethod: PaymentMethod
+  }): Promise<OrderSummary> {
+    const pool = await getMySQLPool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const [result] = await connection.execute<ResultSetHeader>(
+        `INSERT INTO orders (userId, name, email, itemCount, total, status, paymentMethod)
+         VALUES (?, ?, ?, ?, ?, 'Awaiting payment', ?)`,
+        [order.userId, order.name, order.email, order.items.length, order.total, order.paymentMethod],
+      )
+      for (const item of order.items) {
+        const [itemResult] = await connection.execute<ResultSetHeader>(
+          `INSERT INTO order_items (orderId, productId, productName, unitPrice, playerId)
+           VALUES (?, ?, ?, ?, ?)`,
+          [result.insertId, item.productId, item.productName, item.unitPrice, item.playerId ?? null],
+        )
+        await connection.execute(
+          'INSERT INTO digital_deliveries (orderItemId) VALUES (?)',
+          [itemResult.insertId],
+        )
+      }
+      const [rows] = await connection.execute<OrderRow[]>(
+        'SELECT * FROM orders WHERE id = ?',
+        [result.insertId],
+      )
+      const createdOrder = rows[0]
+      if (!createdOrder) throw new Error('Created order could not be loaded')
+      await recordOrderEvent(connection, {
+        orderId: result.insertId,
+        type: 'order.created',
+        toStatus: 'Awaiting payment',
+        paymentMethod: order.paymentMethod,
+        amount: order.total,
+        currency: 'USD',
+        source: 'customer',
+        actorUserId: order.userId,
+        message: order.items.map((item) => item.productName).join(', ').slice(0, 300),
+      })
+      await connection.commit()
+      return toOrder(createdOrder)
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
+  async listByUser(userId: string): Promise<OrderSummary[]> {
+    const numericUserId = parseOrderId(userId)
+    if (!numericUserId) return []
+    const connection = await getMySQLPool()
+    const [rows] = await connection.execute<OrderRow[]>(
+      'SELECT * FROM orders WHERE userId = ? ORDER BY createdAt DESC',
+      [numericUserId],
+    )
+    return rows.map(toOrder)
+  },
+
+  async listAll(): Promise<OrderSummary[]> {
+    const connection = await getMySQLPool()
+    const [rows] = await connection.execute<OrderRow[]>(
+      'SELECT * FROM orders ORDER BY createdAt DESC LIMIT 500',
+    )
+    return rows.map(toOrder)
+  },
+
+  async findById(orderId: string) {
+    const numericOrderId = parseOrderId(orderId)
+    if (!numericOrderId) return undefined
+    const connection = await getMySQLPool()
+    const [rows] = await connection.execute<OrderRow[]>(
+      'SELECT * FROM orders WHERE id = ?',
+      [numericOrderId],
+    )
+    return rows[0] ? toOrder(rows[0]) : undefined
+  },
+
+  async findOwnedOrder(orderId: string, userId: string) {
+    const numericOrderId = parseOrderId(orderId)
+    const numericUserId = parseOrderId(userId)
+    if (!numericOrderId || !numericUserId) return undefined
+    const connection = await getMySQLPool()
+    const [rows] = await connection.execute<OrderRow[]>(
+      'SELECT * FROM orders WHERE id = ? AND userId = ?',
+      [numericOrderId, numericUserId],
+    )
+    const order = rows[0]
+    return order
+      ? {
+          ...toOrder(order),
+          total: Number(order.total),
+        }
+      : undefined
+  },
+
+  /** Changes status as an administrator: validates the transition and records who did it. */
+  async updateAdminStatus(orderId: string, status: OrderStatus, actorUserId: string, note?: string) {
+    const numericOrderId = parseOrderId(orderId)
+    if (!numericOrderId) return undefined
+    const pool = await getMySQLPool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const [locked] = await connection.execute<OrderRow[]>(
+        'SELECT * FROM orders WHERE id = ? FOR UPDATE',
+        [numericOrderId],
+      )
+      const current = locked[0]
+      if (!current) {
+        await connection.rollback()
+        return undefined
+      }
+      assertTransition(current.status, status)
+      await connection.execute(
+        `UPDATE orders SET status = ?, paidAt = ${status === 'Paid' ? 'COALESCE(paidAt, NOW())' : 'paidAt'} WHERE id = ?`,
+        [status, numericOrderId],
+      )
+      await recordOrderEvent(connection, {
+        orderId: numericOrderId,
+        type: 'order.status_changed',
+        fromStatus: current.status,
+        toStatus: status,
+        paymentMethod: (current.paymentMethod as PaymentMethod | null) ?? null,
+        source: 'admin',
+        actorUserId,
+        message: note ?? null,
+      })
+      const [rows] = await connection.execute<OrderRow[]>('SELECT * FROM orders WHERE id = ?', [numericOrderId])
+      await connection.commit()
+      return rows[0] ? toOrder(rows[0]) : undefined
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
+  /** Filtered, paginated order list for the admin panel (newest first). */
+  async search(filter: OrderSearch): Promise<Paged<OrderSummary>> {
+    const conditions: string[] = []
+    const values: (string | number)[] = []
+    if (filter.status) {
+      conditions.push('status = ?')
+      values.push(filter.status)
+    }
+    if (filter.method) {
+      conditions.push("COALESCE(paymentMethod, 'khqr') = ?")
+      values.push(filter.method)
+    }
+    if (filter.userId) {
+      conditions.push('userId = ?')
+      values.push(Number(filter.userId))
+    }
+    if (filter.from) {
+      conditions.push('createdAt >= ?')
+      values.push(filter.from)
+    }
+    if (filter.to) {
+      conditions.push('createdAt < DATE_ADD(?, INTERVAL 1 DAY)')
+      values.push(filter.to)
+    }
+    if (filter.q) {
+      const orderNumber = filter.q.replace(/^#/, '')
+      conditions.push(`(name LIKE ? OR email LIKE ?${/^\d+$/.test(orderNumber) ? ' OR id = ?' : ''})`)
+      values.push(`%${filter.q}%`, `%${filter.q}%`)
+      if (/^\d+$/.test(orderNumber)) values.push(Number(orderNumber))
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const { limit, offset } = pageWindow(filter)
+    const pool = await getMySQLPool()
+    const [rows] = await pool.query<OrderRow[]>(
+      `SELECT * FROM orders ${where} ORDER BY createdAt DESC, id DESC LIMIT ? OFFSET ?`,
+      [...values, limit, offset],
+    )
+    const [count] = await pool.query<(RowDataPacket & { total: number })[]>(
+      `SELECT COUNT(*) AS total FROM orders ${where}`,
+      values,
+    )
+    return { items: rows.map(toOrder), total: Number(count[0]?.total ?? 0), page: filter.page, pageSize: filter.pageSize }
+  },
+
+  /** Line items of an order with their delivery status. */
+  async lines(orderId: string): Promise<OrderLine[]> {
+    const numericOrderId = parseOrderId(orderId)
+    if (!numericOrderId) return []
+    const pool = await getMySQLPool()
+    const [rows] = await pool.execute<OrderLineRow[]>(
+      `SELECT oi.id, oi.productId, oi.productName, oi.unitPrice, oi.playerId,
+              d.status AS deliveryStatus, d.deliveryData, d.deliveredAt
+       FROM order_items oi
+       LEFT JOIN digital_deliveries d ON d.orderItemId = oi.id
+       WHERE oi.orderId = ?
+       ORDER BY oi.id`,
+      [numericOrderId],
+    )
+    return rows.map((row) => ({
+      id: String(row.id),
+      productId: row.productId,
+      productName: row.productName,
+      unitPrice: Number(row.unitPrice),
+      ...(row.playerId ? { playerId: row.playerId } : {}),
+      delivery: {
+        status: row.deliveryStatus === 'Delivered' ? 'Delivered' : 'Pending',
+        ...(row.deliveryData ? { data: row.deliveryData } : {}),
+        ...(row.deliveredAt ? { deliveredAt: iso(row.deliveredAt) } : {}),
+      },
+    }))
+  },
+
+  /**
+   * Saves the delivery (code, key, link or note) of one line of a paid order and records an
+   * `order.delivered` event. Setting status back to Pending clears the delivered time.
+   */
+  async deliverLine(
+    orderId: string,
+    lineId: string,
+    delivery: { status: 'Pending' | 'Delivered'; data?: string },
+    actorUserId: string,
+  ) {
+    const numericOrderId = parseOrderId(orderId)
+    const numericLineId = parseOrderId(lineId)
+    if (!numericOrderId || !numericLineId) return 'not_found' as const
+    const pool = await getMySQLPool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const [rows] = await connection.execute<(RowDataPacket & { status: string; productName: string; paymentMethod: string | null })[]>(
+        `SELECT o.status, oi.productName, o.paymentMethod
+         FROM order_items oi JOIN orders o ON o.id = oi.orderId
+         WHERE oi.id = ? AND oi.orderId = ? FOR UPDATE`,
+        [numericLineId, numericOrderId],
+      )
+      const line = rows[0]
+      if (!line) {
+        await connection.rollback()
+        return 'not_found' as const
+      }
+      if (line.status !== 'Paid' && delivery.status === 'Delivered') {
+        await connection.rollback()
+        return 'not_paid' as const
+      }
+      const delivered = delivery.status === 'Delivered'
+      await connection.execute(
+        `INSERT INTO digital_deliveries (orderItemId, status, deliveryData, deliveredAt, deliveredBy)
+         VALUES (?, ?, ?, ${delivered ? 'NOW()' : 'NULL'}, ?)
+         ON DUPLICATE KEY UPDATE status = VALUES(status), deliveryData = VALUES(deliveryData),
+           deliveredAt = ${delivered ? 'COALESCE(deliveredAt, NOW())' : 'NULL'}, deliveredBy = VALUES(deliveredBy)`,
+        [numericLineId, delivery.status, delivery.data ?? null, Number(actorUserId)],
+      )
+      await recordOrderEvent(connection, {
+        orderId: numericOrderId,
+        type: delivered ? 'order.delivered' : 'order.delivery_reset',
+        paymentMethod: (line.paymentMethod as PaymentMethod | null) ?? null,
+        source: 'admin',
+        actorUserId,
+        message: line.productName,
+        metadata: { lineId: numericLineId },
+      })
+      await connection.commit()
+      return 'ok' as const
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
+  /** Paid order lines not yet delivered, oldest payment first (the fulfillment queue). */
+  async pendingDeliveries(filter: PageRequest & { q?: string; productId?: string }): Promise<Paged<PendingDelivery>> {
+    const conditions = ["o.status = 'Paid'", "COALESCE(d.status, 'Pending') <> 'Delivered'"]
+    const values: (string | number)[] = []
+    if (filter.productId) {
+      conditions.push('oi.productId = ?')
+      values.push(filter.productId)
+    }
+    if (filter.q) {
+      const orderNumber = filter.q.replace(/^#/, '')
+      if (/^\d+$/.test(orderNumber)) {
+        conditions.push('o.id = ?')
+        values.push(Number(orderNumber))
+      } else {
+        conditions.push('(o.email LIKE ? OR o.name LIKE ? OR oi.productName LIKE ? OR oi.playerId = ?)')
+        values.push(`%${filter.q}%`, `%${filter.q}%`, `%${filter.q}%`, filter.q)
+      }
+    }
+    const from = `FROM order_items oi
+      JOIN orders o ON o.id = oi.orderId
+      LEFT JOIN digital_deliveries d ON d.orderItemId = oi.id
+      WHERE ${conditions.join(' AND ')}`
+    const { limit, offset } = pageWindow(filter)
+    const pool = await getMySQLPool()
+    const [rows] = await pool.query<(RowDataPacket & {
+      lineId: number; orderId: number; productId: string; productName: string; unitPrice: number | string
+      playerId: string | null; draft: string | null; customerName: string; customerEmail: string
+      paymentMethod: string | null; paidAt: Date | string | null
+    })[]>(
+      `SELECT oi.id AS lineId, o.id AS orderId, oi.productId, oi.productName, oi.unitPrice, oi.playerId,
+              d.deliveryData AS draft, o.name AS customerName, o.email AS customerEmail, o.paymentMethod, o.paidAt
+       ${from} ORDER BY COALESCE(o.paidAt, o.createdAt), oi.id LIMIT ? OFFSET ?`,
+      [...values, limit, offset],
+    )
+    const [count] = await pool.query<(RowDataPacket & { total: number })[]>(`SELECT COUNT(*) AS total ${from}`, values)
+    return {
+      items: rows.map((row) => ({
+        lineId: String(row.lineId),
+        orderId: String(row.orderId),
+        productId: row.productId,
+        productName: row.productName,
+        unitPrice: Number(row.unitPrice),
+        ...(row.playerId ? { playerId: row.playerId } : {}),
+        ...(row.draft ? { draft: row.draft } : {}),
+        customerName: row.customerName,
+        customerEmail: row.customerEmail,
+        paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? undefined,
+        paidAt: iso(row.paidAt),
+      })),
+      total: Number(count[0]?.total ?? 0),
+      page: filter.page,
+      pageSize: filter.pageSize,
+    }
+  },
+}
