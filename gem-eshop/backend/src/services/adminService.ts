@@ -18,6 +18,8 @@ import { stripePayments } from './payments/stripePayments.js'
 import { telegramPayments } from './payments/telegramPayments.js'
 import type { PageRequest } from '../utils/validation.js'
 
+export type { AdminPromotion } from '../repositories/promotionRepository.js'
+
 /** Admin panel features that are not order-specific: dashboard, catalog, users, payments, alerts. */
 export const adminService = {
   async dashboard(days: number) {

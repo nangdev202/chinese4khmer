@@ -151,6 +151,23 @@ export const adminApi = {
     return apiRequest<StoreSettings>('/admin/settings/store', jsonBody('PUT', changes))
   },
 
+  // Promotions
+  promotions(query?: Query) {
+    return apiRequest<{ promotions: AdminPromotion[] }>('/admin/promotions${toQuery(query)}')
+  },
+  promotion(code: string) {
+    return apiRequest<AdminPromotion>(`/admin/promotions/${code}`)
+  },
+  async createPromotion(code: string, input: { type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number; maxUses?: number; isActive?: boolean }) {
+    return (await apiRequest<{ promotion: AdminPromotion }>('/admin/promotions', jsonBody('POST', { code, ...input }))).promotion
+  },
+  async updatePromotion(code: string, changes: Partial<{ type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number; maxUses?: number; isActive?: boolean }>) {
+    return (await apiRequest<{ promotion: AdminPromotion }>(`/admin/promotions/${code}`, jsonBody('PATCH', changes))).promotion
+  },
+  async deletePromotion(code: string) {
+    await apiRequest(`/admin/promotions/${code}`, { method: 'DELETE' })
+  },
+
   /** Download URL for a CSV export with the same filters as the list. */
   exportUrl(kind: 'orders' | 'payments' | 'customers', query?: Query) {
     return apiUrl(`/admin/export/${kind}.csv${toQuery(query)}`)

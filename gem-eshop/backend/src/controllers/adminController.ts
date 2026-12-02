@@ -237,6 +237,57 @@ export const adminController = {
     res.json(await storeSettings.update(changes, actor(res)))
   },
 
+  // --- Promotions ------------------------------------------------------------
+  async listPromotions(req: Request, res: Response) {
+    const { q, isActive } = req.query
+    res.json(await adminService.listPromotions(
+      q ? { q: String(q), isActive: isActive === 'true' } : { isActive: undefined }
+    ))
+  },
+
+  async createPromotion(req: Request, res: Response) {
+    const body = z.object({
+      code: z.string().trim().min(1).max(50),
+      type: z.enum(['percentage', 'fixed']),
+      value: z.coerce.number().min(0).max(100),
+      minOrderAmount: z.coerce.number().optional().transform((v) => v ?? null),
+      maxUses: z.coerce.number().optional().transform((v) => v ?? null),
+      isActive: z.boolean().optional().default(true),
+    }).parse(req.body)
+    const promotion = await adminService.createPromotion(
+      body.code,
+      { type: body.type, value: body.value, minOrderAmount: body.minOrderAmount, maxUses: body.maxUses, isActive: body.isActive }
+    )
+    res.status(201).json({ promotion })
+  },
+
+  async updatePromotion(req: Request, res: Response) {
+    const params = z.object({ id: z.string().trim() }).parse(req.params)
+    const body = z.object({
+      code: z.string().trim().optional(),
+      type: z.enum(['percentage', 'fixed']).optional(),
+      value: z.coerce.number().min(0).max(100).optional(),
+      minOrderAmount: z.coerce.number().optional().transform((v) => v ?? null),
+      maxUses: z.coerce.number().optional().transform((v) => v ?? null),
+      isActive: z.boolean().optional(),
+    }).parse(req.body)
+    const promotion = await adminService.updatePromotion(params.id, {
+      code: body.code,
+      type: body.type,
+      value: body.value,
+      minOrderAmount: body.minOrderAmount,
+      maxUses: body.maxUses,
+      isActive: body.isActive,
+    })
+    res.json({ promotion })
+  },
+
+  async deletePromotion(req: Request, res: Response) {
+    const params = z.object({ id: z.string().trim() }).parse(req.params)
+    await adminService.deletePromotion(params.id)
+    res.json({ ok: true })
+  },
+
   // --- CSV exports -----------------------------------------------------------
   async exportOrders(req: Request, res: Response) {
     const filter = orderFilter.parse(req.query)

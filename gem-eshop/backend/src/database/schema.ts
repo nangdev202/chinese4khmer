@@ -372,4 +372,23 @@ export async function ensureSchema() {
       CONSTRAINT fk_store_settings_user FOREIGN KEY (updatedBy) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB
   `)
+
+  // Create promotions table if it doesn't exist.
+  await connection.query(promotionTableSql)
 }
+
+// Promotions/discounts managed from the admin panel.
+export const promotionTableSql = `CREATE TABLE IF NOT EXISTS promotions (
+  id VARCHAR(100) PRIMARY KEY,
+  code VARCHAR(50) NOT NULL UNIQUE,
+  type VARCHAR(20) NOT NULL DEFAULT 'percentage',
+  value DECIMAL(10, 2) NOT NULL,
+  minOrderAmount DECIMAL(10, 2) NULL,
+  maxUses INT NULL,
+  currentUses INT NOT NULL DEFAULT 0,
+  isActive BOOLEAN NOT NULL DEFAULT TRUE,
+  startsAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  endsAt TIMESTAMP NULL,
+  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB`

@@ -176,6 +176,21 @@ export type ActivityEvent = OrderEvent & { orderId: string; customerName: string
 
 export type AdminNote = { id: string; body: string; authorId?: string; authorName: string; createdAt: string }
 
+export type AdminPromotion = {
+  id: string
+  code: string
+  type: 'percentage' | 'fixed'
+  value: number
+  minOrderAmount?: number | null
+  maxUses?: number | null
+  currentUses: number
+  isActive: boolean
+  startsAt: string
+  endsAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type StoreSettings = {
   announcementEnabled: boolean
   announcementEn: string
