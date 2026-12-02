@@ -3,6 +3,7 @@ import { Check, Copy, LifeBuoy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { ordersApi } from '../../api'
 import { OrderPaymentPanel } from '../../components/features/OrderPaymentPanel'
+import { ReceiptButton } from '../../components/features/OrderReceipt'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { PanelState } from '../../components/panel/PanelState'
 import { StatusBadge } from '../../components/panel/StatusBadge'
@@ -47,6 +48,7 @@ export function AccountOrderDetailPage({ onPaymentStatusChange, orders }: {
   return (
     <>
       <PanelHeader
+        actions={data && order ? <ReceiptButton lines={data.items} order={order} /> : undefined}
         back={{ to: '/account/orders', label: t('navOrders') }}
         description={order && t('orderPlacedOn', { date: formatDateTime(order.createdAt, locale) })}
         title={<>{t('orderTitle', { id: orderId })} {order && <StatusBadge label={t(orderStatusKey[order.status])} status={order.status} />}</>}
@@ -98,6 +100,12 @@ export function AccountOrderDetailPage({ onPaymentStatusChange, orders }: {
                     </li>
                   ))}
                 </ul>
+                {order.discount ? (
+                  <div className="panel-total panel-total-discount">
+                    <span>{t('discountLine')}{order.promotionCode ? ` · ${order.promotionCode}` : ''}</span>
+                    <b>−{formatPrice(order.discount)}</b>
+                  </div>
+                ) : null}
                 <div className="panel-total"><span>{t('orderTotal')}</span><b>{formatPrice(order.total)}</b></div>
               </section>
             </div>

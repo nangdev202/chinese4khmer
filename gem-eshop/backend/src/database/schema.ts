@@ -48,6 +48,11 @@ export async function ensureSchema() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(100) NOT NULL,
       email VARCHAR(254) NOT NULL UNIQUE,
+      phone VARCHAR(50) NULL,
+      street VARCHAR(100) NULL,
+      city VARCHAR(50) NULL,
+      postalCode VARCHAR(20) NULL,
+      country VARCHAR(50) NULL,
       passwordHash VARCHAR(255) NULL,
       telegramId VARCHAR(64) NULL UNIQUE,
       isAdmin BOOLEAN NOT NULL DEFAULT FALSE,
@@ -58,6 +63,11 @@ export async function ensureSchema() {
 
   await connection.query('ALTER TABLE users MODIFY COLUMN passwordHash VARCHAR(255) NULL')
   await ensureColumn(connection, 'users', 'telegramId', 'VARCHAR(64) NULL UNIQUE')
+  await ensureColumn(connection, 'users', 'phone', 'VARCHAR(50) NULL')
+  await ensureColumn(connection, 'users', 'street', 'VARCHAR(100) NULL')
+  await ensureColumn(connection, 'users', 'city', 'VARCHAR(50) NULL')
+  await ensureColumn(connection, 'users', 'postalCode', 'VARCHAR(20) NULL')
+  await ensureColumn(connection, 'users', 'country', 'VARCHAR(50) NULL')
   // Account state managed from the admin panel: suspended users cannot sign in or order.
   await ensureColumn(connection, 'users', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
   await ensureColumn(connection, 'users', 'lastLoginAt', 'DATETIME NULL')
@@ -113,7 +123,9 @@ export async function ensureSchema() {
          name = IF(products.managedBy = 'seed', VALUES(name), products.name),
          price = IF(products.managedBy = 'seed', VALUES(price), products.price),
          priceLabel = IF(products.managedBy = 'seed', VALUES(priceLabel), products.priceLabel),
-         sourceUrl = IF(products.managedBy = 'seed', VALUES(sourceUrl), products.sourceUrl)`,
+         sourceUrl = IF(products.managedBy = 'seed', VALUES(sourceUrl), products.sourceUrl),
+         -- Replace only the old shared placeholders, never an image chosen in the admin panel.
+         image = IF(products.image IN ('/images/products/ebook-generic.svg', '/images/products/top-up-generic.svg'), VALUES(image), products.image)`,
       [
         product.id,
         product.name,
@@ -397,6 +409,15 @@ export async function ensureSchema() {
     ) ENGINE=InnoDB
   `)
 
+  // Bakong API requests used per Cambodian day, so the daily cap survives restarts.
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS bakong_api_usage (
+      day DATE PRIMARY KEY,
+      requests INT NOT NULL DEFAULT 0,
+      updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB
+  `)
+
   // Store-wide switches edited in the admin panel (announcement banner, ordering pause).
   await connection.query(`
     CREATE TABLE IF NOT EXISTS store_settings (
@@ -455,6 +476,44 @@ export async function ensureSchema() {
 
   // Create promotions table if it doesn't exist.
   await connection.query(promotionTableSql)
+  // Promotions v2: automatic sales (no code) or coupon codes, scoped to the whole store,
+  // categories or products. `targets` is a JSON array of category names or product ids.
+  await ensureColumn(connection, 'promotions', 'name', "VARCHAR(100) NOT NULL DEFAULT ''")
+  await ensureColumn(connection, 'promotions', 'kind', "VARCHAR(10) NOT NULL DEFAULT 'code'")
+  await ensureColumn(connection, 'promotions', 'scope', "VARCHAR(10) NOT NULL DEFAULT 'all'")
+  await ensureColumn(connection, 'promotions', 'targets', 'TEXT NULL')
+  await ensureColumn(connection, 'promotions', 'maxUsesPerCustomer', 'INT NULL')
+  // Automatic sales have no code.
+  const [codeColumn] = await connection.execute<RowDataPacket[]>(
+    `SELECT IS_NULLABLE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'promotions' AND COLUMN_NAME = 'code'`,
+  )
+  if (codeColumn[0]?.IS_NULLABLE === 'NO') await connection.query('ALTER TABLE promotions MODIFY code VARCHAR(50) NULL')
+
+  // Discounts recorded on orders: subtotal before the cart discount, the discount, and the code used.
+  await ensureColumn(connection, 'orders', 'subtotal', 'DECIMAL(10, 2) NULL')
+  await ensureColumn(connection, 'orders', 'discountTotal', 'DECIMAL(10, 2) NOT NULL DEFAULT 0')
+  await ensureColumn(connection, 'orders', 'promotionCode', 'VARCHAR(50) NULL')
+  // Item price before an automatic sale (unitPrice is what the customer paid for the item).
+  await ensureColumn(connection, 'order_items', 'listPrice', 'DECIMAL(10, 2) NULL')
+  // The automatic sale that lowered unitPrice, if any (for promotion usage stats).
+  await ensureColumn(connection, 'order_items', 'promotionId', 'VARCHAR(100) NULL')
+
+  // One row per order that used a cart-level promotion; uses are counted from non-failed orders.
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS promotion_redemptions (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      promotionId VARCHAR(100) NOT NULL,
+      orderId INT NOT NULL,
+      userId INT NOT NULL,
+      amount DECIMAL(10, 2) NOT NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_promotion_redemption (promotionId, orderId),
+      KEY idx_promotion_redemption_user (promotionId, userId),
+      CONSTRAINT fk_redemption_promotion FOREIGN KEY (promotionId) REFERENCES promotions(id) ON DELETE CASCADE,
+      CONSTRAINT fk_redemption_order FOREIGN KEY (orderId) REFERENCES orders(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `)
 }
 
 // Promotions/discounts managed from the admin panel.

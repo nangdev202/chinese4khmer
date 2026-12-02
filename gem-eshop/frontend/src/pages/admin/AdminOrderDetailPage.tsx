@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { CheckCircle2, ExternalLink, PackageCheck, Undo2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { adminApi } from '../../api'
+import { ReceiptButton } from '../../components/features/OrderReceipt'
 import { NotesPanel } from '../../components/panel/NotesPanel'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
@@ -133,6 +134,7 @@ export function AdminOrderDetailPage() {
   return (
     <>
       <PanelHeader
+        actions={data ? <ReceiptButton lines={data.items} order={data.order} /> : undefined}
         back={{ to: '/admin/orders', label: 'Orders' }}
         description={order ? `Placed ${formatDateTime(order.createdAt)}` : undefined}
         title={<>Order #{orderId} {order && <StatusBadge status={order.status} />}</>}
@@ -151,6 +153,12 @@ export function AdminOrderDetailPage() {
                     <DeliveryRow key={`${line.id}-${line.delivery.status}`} line={line} onSaved={setData} orderId={order.id} paid={order.status === 'Paid'} />
                   ))}
                 </ul>
+                {order.discount ? (
+                  <div className="panel-total panel-total-discount">
+                    <span>Discount{order.promotionCode ? <> · <code className="promo-code">{order.promotionCode}</code></> : ' (automatic)'}</span>
+                    <b>−{formatAmount(order.discount)}</b>
+                  </div>
+                ) : null}
                 <div className="panel-total"><span>Total</span><b>{formatAmount(order.total)}</b></div>
               </section>
 

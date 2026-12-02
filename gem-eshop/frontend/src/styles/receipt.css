@@ -1,0 +1,270 @@
+/* Order receipt: 80 mm POS roll or A4 invoice, previewed in a dialog and printed alone. */
+
+.receipt-print-root { display: none; }
+
+/* ---------- Preview dialog ---------- */
+.receipt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(20 20 18 / 55%);
+}
+
+.receipt-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(880px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f1efea;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 30%);
+}
+
+.receipt-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e2dfd8;
+  background: #fff;
+}
+
+.receipt-paper-switch {
+  display: inline-flex;
+  margin-right: auto;
+  padding: 3px;
+  border: 1px solid #e2dfd8;
+  border-radius: 10px;
+  background: #f6f5f1;
+}
+
+.receipt-paper-switch button,
+.receipt-print-button,
+.receipt-close {
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.receipt-paper-switch button { padding: 0 12px; background: transparent; color: #77746f; white-space: nowrap; }
+.receipt-paper-switch button[aria-pressed='true'] { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); color: #242323; }
+
+.receipt-print-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  background: #242323;
+  color: #fff;
+}
+
+.receipt-print-button:hover { background: #000; }
+.receipt-close { display: inline-grid; width: 34px; place-items: center; background: transparent; color: #55524d; }
+.receipt-close:hover { background: #f1efea; }
+
+.receipt-preview {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  padding: 24px 16px 32px;
+}
+
+.receipt-status { margin: 40px 0; color: #77746f; }
+
+/* ---------- Paper (shared) ---------- */
+.receipt-paper {
+  flex: none;
+  color: #111;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-preview .receipt-paper { box-shadow: 0 6px 24px rgb(0 0 0 / 12%); }
+
+.receipt-paper h2,
+.receipt-paper dl,
+.receipt-paper dd,
+.receipt-paper p { margin: 0; line-height: inherit; }
+
+.receipt-paper small { display: block; color: #555; }
+.receipt-paper .num { text-align: right; white-space: nowrap; }
+.receipt-paper s { display: block; color: #888; font-size: 0.85em; }
+.receipt-mono { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-size: 0.9em; word-break: break-all; }
+
+.receipt-head { display: grid; gap: 10px; }
+.receipt-brand { display: flex; align-items: center; gap: 10px; }
+.receipt-brand b { font-size: 1.15em; letter-spacing: -0.01em; }
+.receipt-logo {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: #111;
+  color: #d3f26c;
+  font-size: 15px;
+}
+
+.receipt-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.receipt-title h2 { font-size: 1.05em; letter-spacing: 0.14em; text-transform: uppercase; }
+
+.receipt-stamp {
+  padding: 2px 8px;
+  border: 1.5px solid currentcolor;
+  border-radius: 4px;
+  font-size: 0.78em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.receipt-stamp.is-paid { color: #2f6b1c; }
+.receipt-stamp.is-unpaid { color: #8a5a00; }
+.receipt-stamp.is-failed { color: #b3261e; }
+
+.receipt-meta div,
+.receipt-totals div { display: flex; justify-content: space-between; gap: 12px; }
+.receipt-meta dt { color: #555; }
+.receipt-meta dd { text-align: right; font-weight: 600; }
+
+.receipt-items { width: 100%; border-collapse: collapse; }
+.receipt-items th { color: #555; font-size: 0.8em; font-weight: 700; text-align: left; text-transform: uppercase; }
+.receipt-items td { vertical-align: top; }
+.receipt-items td b { font-weight: 650; }
+
+.receipt-totals dd { font-weight: 600; }
+.receipt-totals .is-saving { color: #2f6b1c; }
+.receipt-totals .is-total { font-size: 1.15em; font-weight: 800; }
+.receipt-totals .is-total dd { font-weight: 800; }
+.receipt-paper .receipt-saved { color: #2f6b1c; font-size: 1em; font-weight: 700; text-align: right; }
+
+.receipt-foot { display: flex; align-items: center; gap: 12px; }
+.receipt-foot b { display: block; margin-bottom: 3px; }
+.receipt-qr { flex: none; }
+
+/* ---------- 80 mm POS roll ---------- */
+.receipt-paper.is-thermal {
+  width: 302px;
+  padding: 18px 15px 22px;
+  font-family: var(--font-app); font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.is-thermal .receipt-head { justify-items: center; text-align: center; }
+.is-thermal .receipt-brand { flex-direction: column; gap: 4px; }
+.is-thermal .receipt-title { flex-direction: column; gap: 5px; }
+.is-thermal .receipt-meta,
+.is-thermal .receipt-items,
+.is-thermal .receipt-totals,
+.is-thermal .receipt-foot { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #333; }
+.is-thermal .receipt-meta { display: grid; gap: 2px; }
+.is-thermal .receipt-items { border-collapse: separate; border-spacing: 0 5px; }
+.is-thermal .receipt-items thead { display: none; }
+.is-thermal .receipt-items td:nth-child(2)::before { content: '×'; }
+.is-thermal .receipt-items td:nth-child(3) { display: none; }
+.is-thermal .receipt-items td:nth-child(2) { padding: 0 6px; color: #555; }
+.is-thermal .receipt-totals { display: grid; gap: 2px; }
+.is-thermal .receipt-totals .is-total { margin-top: 4px; padding-top: 6px; border-top: 1px solid #111; }
+.is-thermal .receipt-saved { margin-top: 4px; }
+.is-thermal .receipt-foot { flex-direction: column; text-align: center; }
+
+/* ---------- A4 invoice ---------- */
+.receipt-paper.is-a4 {
+  width: 794px;
+  max-width: 100%;
+  min-height: 600px;
+  padding: 44px 48px;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.is-a4 .receipt-head { grid-template-columns: 1fr auto; align-items: start; padding-bottom: 20px; border-bottom: 2px solid #111; }
+.is-a4 .receipt-title { flex-direction: column; align-items: flex-end; }
+.is-a4 .receipt-title h2 { font-size: 1.6em; letter-spacing: 0.18em; }
+.is-a4 .receipt-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 36px; margin: 22px 0; }
+.is-a4 .receipt-items th,
+.is-a4 .receipt-items td { padding: 10px 8px; border-bottom: 1px solid #e3e1dc; }
+.is-a4 .receipt-items th { border-bottom-color: #111; }
+.is-a4 .receipt-items th:first-child,
+.is-a4 .receipt-items td:first-child { padding-left: 0; }
+.is-a4 .receipt-items th:last-child,
+.is-a4 .receipt-items td:last-child { padding-right: 0; }
+.is-a4 .receipt-totals { display: grid; gap: 4px; width: 300px; margin: 18px 0 0 auto; }
+.is-a4 .receipt-totals .is-total { margin-top: 6px; padding-top: 8px; border-top: 2px solid #111; }
+.is-a4 .receipt-saved { margin-top: 6px; }
+.is-a4 .receipt-foot { margin-top: 36px; padding-top: 18px; border-top: 1px solid #e3e1dc; }
+
+/* Bottom print bar: always visible under the preview. */
+.receipt-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid #e2dfd8;
+  background: #fff;
+}
+.receipt-footer > span { margin-right: auto; color: #89867e; font-size: 0.82rem; }
+.receipt-close-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #e2dfd8;
+  border-radius: 10px;
+  background: #fff;
+  color: #42423a;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.receipt-close-button:hover { background: #f6f5f1; }
+.receipt-print-button.is-large { min-height: 44px; padding: 0 22px; border-radius: 10px; font-size: 0.95rem; }
+.receipt-print-button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* screen only: printed A4 is ~680 px wide and must keep the desktop layout. */
+@media screen and (max-width: 720px) {
+  .receipt-overlay { padding: 0; place-items: stretch; }
+  .receipt-dialog { width: 100%; max-height: 100vh; border-radius: 0; }
+  .receipt-preview { padding: 16px 10px 28px; }
+  .receipt-toolbar { gap: 6px; padding: 8px; }
+  .receipt-paper-switch button { padding: 0 8px; font-size: 0.8rem; }
+  .receipt-print-button { padding: 0 11px; }
+  .receipt-footer { flex-wrap: wrap; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .receipt-footer > span { flex-basis: 100%; text-align: center; }
+  .receipt-close-button { flex: 1; }
+  .receipt-print-button.is-large { flex: 2; justify-content: center; }
+  .receipt-paper.is-a4 { padding: 24px 18px; font-size: 12px; }
+  .is-a4 .receipt-meta { grid-template-columns: minmax(0, 1fr); }
+  .is-a4 .receipt-totals { width: 100%; }
+}
+
+/* ---------- Printing: only the receipt ---------- */
+/* The print copy's layout (also used, off screen, to measure the 80 mm roll's length). */
+.receipt-print-root .receipt-paper { width: 100%; max-width: none; min-height: 0; padding: 0; box-shadow: none; }
+.receipt-print-root .receipt-paper.is-thermal { font-size: 11px; }
+.receipt-print-root.is-measuring {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 72mm; /* 80 mm roll minus 4 mm side margins */
+  visibility: hidden;
+}
+@media print {
+  body.is-printing-receipt > *:not(.receipt-print-root) { display: none !important; }
+  html:has(body.is-printing-receipt), body.is-printing-receipt { background: #fff !important; margin: 0; }
+  /* The app's 360px minimum width would make Chrome shrink the 72 mm roll to fit. */
+  html:has(body.is-printing-receipt), body.is-printing-receipt, body.is-printing-receipt #root { min-width: 0 !important; }
+  body.is-printing-receipt .receipt-print-root { display: block; }
+  .receipt-print-root * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

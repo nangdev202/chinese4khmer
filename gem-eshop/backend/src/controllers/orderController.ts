@@ -9,6 +9,8 @@ const itemSchema = z.object({
   playerId: z.string().trim().max(100).optional(),
 })
 
+const promotionCode = z.string().trim().max(30).transform((value) => value || undefined)
+
 export const orderController = {
   async create(req: Request, res: Response) {
     const body = z.object({
@@ -16,6 +18,7 @@ export const orderController = {
       email: z.string().email(),
       items: z.array(itemSchema).min(1).max(100),
       paymentMethod: z.enum(['khqr', 'card', 'telegram', 'wallet']).default('khqr'),
+      promotionCode: promotionCode.optional(),
     }).parse(req.body)
     const order = await orderService.create(
       res.locals.user!.userId,
@@ -23,8 +26,18 @@ export const orderController = {
       body.email,
       body.items,
       body.paymentMethod,
+      body.promotionCode,
     )
     res.status(201).json({ order })
+  },
+
+  /** Cart prices with sales and an optional code; works signed out (per-customer limits need a session). */
+  async quote(req: Request, res: Response) {
+    const body = z.object({
+      items: z.array(itemSchema).min(1).max(100),
+      promotionCode: promotionCode.optional(),
+    }).parse(req.body)
+    res.json({ quote: await orderService.quote(body.items, body.promotionCode, res.locals.user?.userId) })
   },
 
   async list(_req: Request, res: Response) {

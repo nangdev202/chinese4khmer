@@ -47,6 +47,10 @@ const AdminFulfillmentPage = lazyPage(() => import('../pages/admin/AdminFulfillm
 const AdminActivityPage = lazyPage(() => import('../pages/admin/AdminActivityPage'), 'AdminActivityPage')
 const AdminInventoryPage = lazyPage(() => import('../pages/admin/AdminInventoryPage'), 'AdminInventoryPage')
 const AdminInventoryDetailPage = lazyPage(() => import('../pages/admin/AdminInventoryPage'), 'AdminInventoryDetailPage')
+const AdminPromotionsPage = lazyPage(() => import('../pages/admin/AdminPromotionsPage'), 'AdminPromotionsPage')
+const AdminPromotionEditorPage = lazyPage(() => import('../pages/admin/AdminPromotionsPage'), 'AdminPromotionEditorPage')
+const AdminReportsPage = lazyPage(() => import('../pages/admin/AdminReportsPage'), 'AdminReportsPage')
+const AdminPosPage = lazyPage(() => import('../pages/admin/AdminPosPage'), 'AdminPosPage')
 
 /** Old URLs (/orders, /profile, /wishlist) now live in the account panel; keep links working. */
 function RedirectTo({ to }: { to: string }) {
@@ -129,11 +133,14 @@ export function AppRoutes() {
     return order
   }
 
-  async function placeOrder(name: string, email: string, orderItems: CartItem[], method: OrderPaymentMethod) {
-    const order = await ordersApi.create({ name, email }, orderItems, method)
+  async function placeOrder(name: string, email: string, orderItems: CartItem[], method: OrderPaymentMethod, promotionCode?: string) {
+    const order = await ordersApi.create({ name, email }, orderItems, method, promotionCode)
     rememberOrder(order)
+    // Clear the cart only once payment is ready, so checkout never flashes "Your cart is empty"
+    // while the KHQR code is being generated.
+    const started = await startPayment(order, method)
     cart.clear()
-    return startPayment(order, method)
+    return started
   }
 
   async function createWalletTopup(amount: number, method: PaymentMethod) {
@@ -232,6 +239,10 @@ export function AppRoutes() {
           <Route element={<AdminFulfillmentPage />} path="fulfillment" />
           <Route element={<AdminActivityPage />} path="activity" />
           <Route element={<AdminInventoryPage />} path="inventory" />
+          <Route element={<AdminPromotionsPage />} path="promotions" />
+          <Route element={<AdminPromotionEditorPage />} path="promotions/:promotionId" />
+          <Route element={<AdminReportsPage />} path="reports" />
+          <Route element={<AdminPosPage />} path="pos" />
           <Route element={<AdminInventoryDetailPage />} path="inventory/:productId" />
         </Route>
         <Route element={<NotFoundPage />} path="*" />

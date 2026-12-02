@@ -181,7 +181,7 @@ export function FilterBar({ values, onChange, search, tabs, selects = [], dateRa
             </span>
           )}
           {chips.map((chip) => (
-            <button className="filter-chip" key={chip.key} onClick={() => onChange(chip.clear)} title="Remove filter" type="button">
+            <button className="panel-filter-chip" key={chip.key} onClick={() => onChange(chip.clear)} title="Remove filter" type="button">
               {chip.label} <X size={12} aria-hidden="true" />
             </button>
           ))}

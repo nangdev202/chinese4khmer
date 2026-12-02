@@ -79,8 +79,10 @@ const envSchema = z.object({
   BAKONG_QR_EXPIRY_SECONDS: z.coerce.number().int().min(60).max(600).default(600),
   // How often the server re-checks unpaid QR payments in the background. 0 disables it.
   BAKONG_RECONCILE_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
-  // Bakong limits check_transaction_by_md5 per token per day (100 for many accounts), so each
-  // QR is asked about at most once per this many seconds, however often the page polls.
+  // Bakong caps API checks per token per day (100 for most accounts). The server batches every open
+  // QR into one request and paces requests across the Cambodian day so the cap is never hit early.
+  BAKONG_DAILY_REQUEST_LIMIT: z.coerce.number().int().min(10).max(100_000).default(100),
+  // Fastest background re-check of one QR while its customer is watching (when budget allows).
   BAKONG_MIN_CHECK_INTERVAL_SECONDS: z.coerce.number().int().min(5).max(600).default(30),
   // Stripe card payments (Checkout). Hidden at checkout until STRIPE_SECRET_KEY is set.
   STRIPE_SECRET_KEY: optionalString(),

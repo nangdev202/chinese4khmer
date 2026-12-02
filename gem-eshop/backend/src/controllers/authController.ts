@@ -63,9 +63,13 @@ export const authController = {
     const body = z.object({
       name: z.string().trim().min(1).max(100),
       email: z.string().trim().email().max(254),
-      phone: z.string().optional(),
+      phone: z.string().trim().max(50).optional(),
+      street: z.string().trim().max(100).optional(),
+      city: z.string().trim().max(50).optional(),
+      postalCode: z.string().trim().max(20).optional(),
+      country: z.string().trim().max(50).optional(),
     }).parse(req.body)
-    const user = await authService.updateProfile(res.locals.user!.userId, body.name, body.email, body.phone)
+    const user = await authService.updateProfile(res.locals.user!.userId, body)
     res.json({ user })
   },
 

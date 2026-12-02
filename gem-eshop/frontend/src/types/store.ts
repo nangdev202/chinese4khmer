@@ -57,6 +57,11 @@ export type Product = {
   availability?: 'in_stock' | 'low_stock' | 'out_of_stock'
   /** Only sent when stock is low. */
   stockLeft?: number
+  /** 1 = best seller over the last 60 days; unset when the product has no recent sales. */
+  salesRank?: number
+  /** Set while an automatic sale runs: `price` is the sale price, this is the original. */
+  compareAtPrice?: number
+  sale?: ProductSale
   /** Indicates if product is in user's favorites. */
   isFavorite?: boolean
 }
@@ -65,8 +70,14 @@ export type ProductOption = {
   id: string
   name: string
   group: string
+  /** Sale price while a sale runs. */
   price: number
+  /** Price before the sale. */
+  compareAtPrice?: number
 }
+
+/** Automatic sale shown on a product (from the API). */
+export type ProductSale = { name: string; type: 'percentage' | 'fixed'; value: number; endsAt?: string }
 
 export type CartItem = {
   product: Product
@@ -92,7 +103,8 @@ export type PaymentCurrency = 'USD' | 'KHR'
 
 /** khqr = Bakong KHQR, card = Stripe, telegram = Telegram Bot payments. */
 export type PaymentMethod = 'khqr' | 'card' | 'telegram'
-export type OrderPaymentMethod = PaymentMethod | 'wallet'
+/** `cash` only comes from in-store POS sales. */
+export type OrderPaymentMethod = PaymentMethod | 'wallet' | 'cash'
 
 export type WalletEntry = {
   id: string
@@ -131,4 +143,22 @@ export type StoreOrder = {
   paymentUrl?: string
   paidAt?: string
   paymentError?: string
+  /** Set when a cart discount applied: total = subtotal - discount. */
+  subtotal?: number
+  discount?: number
+  promotionCode?: string
+}
+
+/** Server-side cart pricing (sales and coupon code). */
+export type CartQuote = {
+  lines: { listPrice: number; unitPrice: number; promotionId?: string }[]
+  listSubtotal: number
+  subtotal: number
+  saleSavings: number
+  discount?: { promotionId: string; name: string; code?: string; amount: number }
+  total: number
+  code?:
+    | { status: 'applied' }
+    | { status: 'not_better'; message: string }
+    | { status: 'invalid'; reason: string; message: string; minOrderAmount?: number }
 }

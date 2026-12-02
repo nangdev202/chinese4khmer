@@ -64,8 +64,12 @@ export const paymentsApi = {
     return apiRequest<TelegramInvoice>('/payments/telegram/invoice', jsonBody('POST', { orderId }))
   },
   /** Asks the server to verify open payments. `manual` = the customer pressed "check status". */
-  checkStatus(orderId: string, manual = false) {
-    return apiRequest<PaymentStatus>('/payments/status', jsonBody('POST', { orderId, ...(manual ? { manual } : {}) }))
+  /**
+   * Payment status. Plain polls only read the order; 'manual' (the customer tapped "Check payment
+   * status") and 'return' (back from the banking app) ask Bakong right away.
+   */
+  checkStatus(orderId: string, check?: 'manual' | 'return') {
+    return apiRequest<PaymentStatus>('/payments/status', jsonBody('POST', { orderId, ...(check ? { check } : {}) }))
   },
 }
 

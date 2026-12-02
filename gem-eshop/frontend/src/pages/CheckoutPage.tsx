@@ -1,25 +1,37 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, CreditCard, PauseCircle, Send, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CreditCard, PauseCircle, Send, ShieldCheck, Tag, Wallet, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AccountPageFrame } from '../components/layout/AccountPageFrame'
 import { OrderPaymentPanel } from '../components/features/OrderPaymentPanel'
+import { CheckoutInvoice } from '../components/features/CheckoutInvoice'
 import { usePaymentsConfig } from '../hooks/usePaymentsConfig'
 import { useStoreSettings } from '../hooks/useStoreSettings'
-import type { CartItem, PaymentMethod, StoreCustomer, StoreOrder } from '../types/store'
+import type { CartItem, CartQuote, PaymentMethod, StoreCustomer, StoreOrder } from '../types/store'
 import { useLanguage } from '../i18n'
 import { formatPrice } from '../utils/formatPrice'
 import { cartItemPrice } from '../utils/productOptions'
 import { useAsync } from '../hooks/useAsync'
-import { walletApi } from '../api'
+import { ordersApi, walletApi } from '../api'
 import type { OrderPaymentMethod } from '../types/store'
 
 type CheckoutPageProps = {
   items: CartItem[]
   customer: StoreCustomer | null
   onPaymentStatusChange: (orderId: string, status: StoreOrder['status']) => void
-  onPlaceOrder: (name: string, email: string, items: CartItem[], method: OrderPaymentMethod) => Promise<StoreOrder>
+  onPlaceOrder: (name: string, email: string, items: CartItem[], method: OrderPaymentMethod, promotionCode?: string) => Promise<StoreOrder>
 }
+
+const CODE_MESSAGE_KEYS = {
+  unknown: 'codeUnknown',
+  expired: 'codeExpired',
+  not_started: 'codeNotStarted',
+  paused: 'codePaused',
+  min_order: 'codeMinOrder',
+  no_items: 'codeNoItems',
+  used_up: 'codeUsedUp',
+  customer_limit: 'codeCustomerLimit',
+} as const
 
 type DeliveryDetails = {
   playerId: string
@@ -65,7 +77,38 @@ export function CheckoutPage({
   ]
   const paymentMethod = offered.includes(chosenMethod) ? chosenMethod : offered[0] ?? chosenMethod
   const starsPerUsd = paymentsConfig?.methods.telegram.starsPerUsd
-  const total = items.reduce((sum, item) => sum + cartItemPrice(item), 0)
+  const estimate = items.reduce((sum, item) => sum + cartItemPrice(item), 0)
+  const [codeInput, setCodeInput] = useState('')
+  const [appliedCode, setAppliedCode] = useState('')
+  // Server prices: sales that started or ended since the cart was filled, plus the promo code.
+  const quoteKey = JSON.stringify([items.map((item) => [item.product.id, item.optionId]), appliedCode])
+  const priced = useAsync<CartQuote | null>(
+    () => items.length ? ordersApi.quote(items, appliedCode || undefined) : Promise.resolve(null),
+    quoteKey,
+  )
+  const quote = priced.data
+  const codeStatus = appliedCode ? quote?.code : undefined
+  const codeProblem = codeStatus && codeStatus.status !== 'applied'
+    ? codeStatus.status === 'invalid'
+      ? t(CODE_MESSAGE_KEYS[codeStatus.reason as keyof typeof CODE_MESSAGE_KEYS] ?? 'codeUnknown', {
+          amount: formatPrice(codeStatus.minOrderAmount ?? 0),
+        })
+      : t('codeNotBetter')
+    // The cart itself could not be priced (e.g. an item is no longer for sale): say why instead of ignoring the click.
+    : appliedCode && priced.error ? priced.error : ''
+  // Only send a code the server accepted, so a code that stopped applying never blocks the order.
+  const usableCode = codeStatus?.status === 'applied' ? appliedCode : undefined
+  const total = quote?.total ?? estimate
+
+  function applyCode(event?: FormEvent) {
+    event?.preventDefault()
+    setAppliedCode(codeInput.trim().toUpperCase())
+  }
+
+  function removeCode() {
+    setAppliedCode('')
+    setCodeInput('')
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -99,7 +142,7 @@ export function CheckoutPage({
     setPlacing(true)
     try {
       // For cards, onPlaceOrder has already started the redirect to Stripe's payment page.
-      setPlacedOrder(await onPlaceOrder(name.trim(), email.trim(), orderItems, paymentMethod))
+      setPlacedOrder(await onPlaceOrder(name.trim(), email.trim(), orderItems, paymentMethod, usableCode))
     } catch (error) {
       setDeliveryError(error instanceof Error ? error.message : 'Unable to place order')
       setPlacing(false)
@@ -116,26 +159,15 @@ export function CheckoutPage({
             <OrderPaymentPanel
               autoPoll
               disabled={!customer}
-              onStatusChange={onPaymentStatusChange}
+              onStatusChange={(orderId, status) => {
+                setPlacedOrder((current) => (current && current.id === orderId ? { ...current, status } : current))
+                onPaymentStatusChange(orderId, status)
+              }}
               order={placedOrder}
               qrSize={220}
             />
           </section>
-          <aside className="account-card checkout-summary">
-            <h2>{t('orderSummary')}</h2>
-            <p>{t('orderNumber')}: <b>{placedOrder.id}</b></p>
-            <div className="checkout-total">
-              <span>{t('orderTotal')}</span>
-              <b>{formatPrice(placedOrder.total)}</b>
-            </div>
-            <p className="checkout-security"><ShieldCheck size={15} /> {t('secureCheckout')}</p>
-            <Link
-              className="checkout-back-link"
-              to={`/account/orders?created=${encodeURIComponent(placedOrder.id)}`}
-            >
-              {t('orderHistory')} <ArrowRight size={14} />
-            </Link>
-          </aside>
+          <CheckoutInvoice order={placedOrder} signedIn={Boolean(customer)} />
         </div>
       ) : items.length === 0 ? (
         <section className="utility-empty account-card">
@@ -293,7 +325,9 @@ export function CheckoutPage({
           <aside className="account-card checkout-summary">
             <h2>{t('orderSummary')}</h2>
             <ul>
-              {items.map((item, index) => (
+              {items.map((item, index) => {
+                const line = quote?.lines[index]
+                return (
                 <li key={`${item.product.id}-${index}`}>
                   <span>
                     <b>{productName(item.product)}</b>
@@ -303,14 +337,54 @@ export function CheckoutPage({
                         .join(' · ')}
                     </small>
                   </span>
-                  <strong>{formatPrice(cartItemPrice(item))}</strong>
+                  <strong className={line && line.listPrice > line.unitPrice ? 'is-sale' : undefined}>
+                    {formatPrice(line?.unitPrice ?? cartItemPrice(item))}
+                    {line && line.listPrice > line.unitPrice && <s>{formatPrice(line.listPrice)}</s>}
+                  </strong>
                 </li>
-              ))}
+              )})}
             </ul>
+            <form className="checkout-coupon" onSubmit={applyCode}>
+              <label htmlFor="checkout-coupon-input"><Tag size={14} aria-hidden="true" /> {t('couponLabel')}</label>
+              {codeStatus?.status === 'applied' ? (
+                <p className="checkout-coupon-applied">
+                  <span>{t('codeApplied', { code: appliedCode })}</span>
+                  <button aria-label={t('removeCode')} className="checkout-coupon-remove" onClick={removeCode} type="button"><X size={14} /></button>
+                </p>
+              ) : (
+                <div className="checkout-coupon-row">
+                  <input
+                    autoComplete="off"
+                    id="checkout-coupon-input"
+                    maxLength={30}
+                    onChange={(event) => setCodeInput(event.target.value.toUpperCase())}
+                    placeholder={t('couponPlaceholder')}
+                    value={codeInput}
+                  />
+                  <button className="button button-light" disabled={!codeInput.trim() || priced.loading} type="submit">{t('applyCode')}</button>
+                </div>
+              )}
+              {codeProblem && <p className="checkout-coupon-error" role="alert">{codeProblem}</p>}
+            </form>
+            {quote && (quote.saleSavings > 0 || quote.discount) && (
+              <div className="checkout-breakdown">
+                <div><span>{t('subtotal')}</span><b>{formatPrice(quote.listSubtotal)}</b></div>
+                {quote.saleSavings > 0 && <div className="is-saving"><span>{t('saleSavings')}</span><b>−{formatPrice(quote.saleSavings)}</b></div>}
+                {quote.discount && (
+                  <div className="is-saving">
+                    <span>{quote.discount.code ? `${t('discountLine')} · ${quote.discount.code}` : quote.discount.name}</span>
+                    <b>−{formatPrice(quote.discount.amount)}</b>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="checkout-total">
-              <span>{t('subtotal')}</span>
+              <span>{quote && (quote.saleSavings > 0 || quote.discount) ? t('orderTotal') : t('subtotal')}</span>
               <b>{formatPrice(total)}</b>
             </div>
+            {quote && quote.listSubtotal > quote.total && (
+              <p className="checkout-you-save">{t('youSave', { amount: formatPrice(quote.listSubtotal - quote.total) })}</p>
+            )}
             <p className="checkout-security"><ShieldCheck size={15} /> {t('secureCheckout')}</p>
             <Link className="checkout-back-link" to="/"><ArrowLeft size={14} /> {t('backToStore')}</Link>
           </aside>

@@ -5,13 +5,19 @@ import { recordOrderEvent } from '../services/orderEvents.js'
 import { assertTransition } from '../services/orderStatus.js'
 import type { OrderPaymentMethod, OrderStatus, PaymentMethod } from '../types/payments.js'
 import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
+import { promotionRepository } from './promotionRepository.js'
 import { inventoryRepository } from './inventoryRepository.js'
 import { insertWalletEntry, lockWalletBalance } from './walletRepository.js'
 
 export type OrderItem = {
   productId: string
   productName: string
+  /** What the customer pays for the item (after any automatic sale). */
   unitPrice: number
+  /** Price before the sale; defaults to unitPrice. */
+  listPrice?: number
+  /** The automatic sale that set unitPrice. */
+  promotionId?: string
   playerId?: string
 }
 
@@ -32,6 +38,9 @@ type OrderRow = RowDataPacket & {
   paymentAmount: number | string | null
   paymentMethod: string | null
   paidAt: Date | string | null
+  subtotal?: number | string | null
+  discountTotal?: number | string | null
+  promotionCode?: string | null
   createdAt: Date | string
   updatedAt: Date | string
 }
@@ -53,6 +62,10 @@ export type OrderSummary = {
   paymentAmount?: number
   paymentMethod?: OrderPaymentMethod
   paidAt?: string
+  /** Set when a cart discount was applied: total = subtotal - discount. */
+  subtotal?: number
+  discount?: number
+  promotionCode?: string
   createdAt: string
 }
 
@@ -82,6 +95,11 @@ function toOrder(row: OrderRow): OrderSummary {
     paymentAmount: row.paymentAmount === null ? undefined : Number(row.paymentAmount),
     paymentMethod: (row.paymentMethod as OrderPaymentMethod | null) ?? undefined,
     paidAt: row.paidAt ? new Date(row.paidAt).toISOString() : undefined,
+    ...(Number(row.discountTotal ?? 0) > 0 ? {
+      subtotal: Number(row.subtotal),
+      discount: Number(row.discountTotal),
+      ...(row.promotionCode ? { promotionCode: row.promotionCode } : {}),
+    } : {}),
     createdAt: new Date(row.createdAt).toISOString(),
   }
 }
@@ -92,6 +110,8 @@ export type OrderLine = {
   productId: string
   productName: string
   unitPrice: number
+  /** Price before an automatic sale (only when higher than unitPrice). */
+  listPrice?: number
   playerId?: string
   delivery: {
     status: 'Pending' | 'Delivered'
@@ -105,6 +125,7 @@ type OrderLineRow = RowDataPacket & {
   productId: string
   productName: string
   unitPrice: number | string
+  listPrice: number | string | null
   playerId: string | null
   deliveryStatus: string | null
   deliveryData: string | null
@@ -142,8 +163,13 @@ export const orderRepository = {
     name: string
     email: string
     items: OrderItem[]
+    /** After item sales, before the cart discount. */
+    subtotal?: number
     total: number
     paymentMethod: OrderPaymentMethod
+    discount?: { promotionId: string; code?: string; amount: number }
+    /** False for walk-in POS sales (one shared account). */
+    checkCustomerLimit?: boolean
   }): Promise<OrderSummary> {
     const pool = await getMySQLPool()
     const connection = await pool.getConnection()
@@ -154,10 +180,23 @@ export const orderRepository = {
         if (balance < order.total) throw new HttpError(409, 'Wallet balance is insufficient')
       }
       const [result] = await connection.execute<ResultSetHeader>(
-        `INSERT INTO orders (userId, name, email, itemCount, orderType, total, status, paymentMethod)
-         VALUES (?, ?, ?, ?, 'purchase', ?, 'Awaiting payment', ?)`,
-        [order.userId, order.name, order.email, order.items.length, order.total, order.paymentMethod],
+        `INSERT INTO orders (userId, name, email, itemCount, orderType, subtotal, discountTotal, promotionCode, total, status, paymentMethod)
+         VALUES (?, ?, ?, ?, 'purchase', ?, ?, ?, ?, 'Awaiting payment', ?)`,
+        [order.userId, order.name, order.email, order.items.length, order.subtotal ?? order.total,
+          order.discount?.amount ?? 0, order.discount?.code ?? null, order.total, order.paymentMethod],
       )
+      if (order.discount) {
+        const outcome = await promotionRepository.redeem(connection, {
+          promotionId: order.discount.promotionId,
+          orderId: result.insertId,
+          userId: order.userId,
+          amount: order.discount.amount,
+          checkCustomerLimit: order.checkCustomerLimit,
+        })
+        if (outcome === 'used_up') throw new HttpError(409, 'This promotion has just been fully used. Remove it and try again.')
+        if (outcome === 'customer_limit') throw new HttpError(409, "You've already used this code")
+        if (outcome === 'gone') throw new HttpError(409, 'This promotion has ended. Remove it and try again.')
+      }
       if (order.paymentMethod === 'wallet') {
         await insertWalletEntry(connection, {
           userId: order.userId,
@@ -174,9 +213,10 @@ export const orderRepository = {
       }
       for (const item of order.items) {
         const [itemResult] = await connection.execute<ResultSetHeader>(
-          `INSERT INTO order_items (orderId, productId, productName, unitPrice, playerId)
-           VALUES (?, ?, ?, ?, ?)`,
-          [result.insertId, item.productId, item.productName, item.unitPrice, item.playerId ?? null],
+          `INSERT INTO order_items (orderId, productId, productName, unitPrice, listPrice, promotionId, playerId)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [result.insertId, item.productId, item.productName, item.unitPrice, item.listPrice ?? item.unitPrice,
+            item.promotionId ?? null, item.playerId ?? null],
         )
         await connection.execute(
           'INSERT INTO digital_deliveries (orderItemId) VALUES (?)',
@@ -372,7 +412,7 @@ export const orderRepository = {
     if (!numericOrderId) return []
     const pool = await getMySQLPool()
     const [rows] = await pool.execute<OrderLineRow[]>(
-      `SELECT oi.id, oi.productId, oi.productName, oi.unitPrice, oi.playerId,
+      `SELECT oi.id, oi.productId, oi.productName, oi.unitPrice, oi.listPrice, oi.playerId,
               d.status AS deliveryStatus, d.deliveryData, d.deliveredAt
        FROM order_items oi
        LEFT JOIN digital_deliveries d ON d.orderItemId = oi.id
@@ -385,6 +425,7 @@ export const orderRepository = {
       productId: row.productId,
       productName: row.productName,
       unitPrice: Number(row.unitPrice),
+      ...(row.listPrice != null && Number(row.listPrice) > Number(row.unitPrice) ? { listPrice: Number(row.listPrice) } : {}),
       ...(row.playerId ? { playerId: row.playerId } : {}),
       delivery: {
         status: row.deliveryStatus === 'Delivered' ? 'Delivered' : 'Pending',

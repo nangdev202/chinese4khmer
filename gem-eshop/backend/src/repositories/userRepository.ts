@@ -68,6 +68,11 @@ type UserRow = RowDataPacket & {
   id: number
   name: string
   email: string
+  phone?: string | null
+  street?: string | null
+  city?: string | null
+  postalCode?: string | null
+  country?: string | null
   passwordHash?: string | null
   isAdmin: boolean | number
 }
@@ -85,6 +90,11 @@ function toPublicUser(user: UserRow): PublicUser {
     id: String(user.id),
     name: user.name,
     email: user.email,
+    phone: user.phone ?? undefined,
+    street: user.street ?? undefined,
+    city: user.city ?? undefined,
+    postalCode: user.postalCode ?? undefined,
+    country: user.country ?? undefined,
     isAdmin: Boolean(user.isAdmin),
   }
 }
@@ -154,19 +164,34 @@ export const userRepository = {
     if (!numericId) return undefined
     const connection = await getMySQLPool()
     const [rows] = await connection.execute<UserRow[]>(
-      'SELECT id, name, email, isAdmin FROM users WHERE id = ?',
+      'SELECT id, name, email, phone, street, city, postalCode, country, isAdmin FROM users WHERE id = ?',
       [numericId],
     )
     return rows[0] ? toPublicUser(rows[0]) : undefined
   },
 
-  async updateProfile(id: string, name: string, email: string, phone?: string): Promise<PublicUser | undefined> {
+  async updateProfile(
+    id: string,
+    profile: Pick<PublicUser, 'name' | 'email'> & Partial<Pick<PublicUser, 'phone' | 'street' | 'city' | 'postalCode' | 'country'>>,
+  ): Promise<PublicUser | undefined> {
     const numericId = parseUserId(id)
     if (!numericId) return undefined
     const connection = await getMySQLPool()
     await connection.execute<ResultSetHeader>(
-      'UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?',
-      [name, email.toLowerCase(), phone, numericId],
+      `UPDATE users
+       SET name = ?, email = ?, phone = COALESCE(?, phone), street = COALESCE(?, street),
+           city = COALESCE(?, city), postalCode = COALESCE(?, postalCode), country = COALESCE(?, country)
+       WHERE id = ?`,
+      [
+        profile.name,
+        profile.email.toLowerCase(),
+        profile.phone ?? null,
+        profile.street ?? null,
+        profile.city ?? null,
+        profile.postalCode ?? null,
+        profile.country ?? null,
+        numericId,
+      ],
     )
     return this.findById(id)
   },

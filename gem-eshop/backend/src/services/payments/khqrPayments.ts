@@ -3,7 +3,8 @@ import type { KHQROptionalData } from 'bakong-khqr'
 import { env } from '../../config/env.js'
 import { HttpError } from '../../errors/httpError.js'
 import { paymentRepository } from '../../repositories/paymentRepository.js'
-import { BakongQuotaError, bakongClient } from './bakongClient.js'
+import { bakongClient } from './bakongClient.js'
+import type { TransactionLookup } from './bakongClient.js'
 import { amountsMatch, convertFromUsd, enabledPaymentCurrencies, type PaymentCurrency } from './currency.js'
 import type { PaymentAttempt } from '../../repositories/paymentRepository.js'
 import type { AttemptCheck } from './types.js'
@@ -161,36 +162,18 @@ export const khqrPayments = {
   },
 
   /**
-   * Asks Bakong whether a KHQR attempt was paid and settles the order if so. A transfer that does
-   * not match the QR (account, currency, amount) closes the attempt and raises a mismatch alert.
+   * Applies Bakong's answer about one KHQR attempt (from a single or batched lookup) and settles
+   * the order if it was paid. A transfer that does not match the QR (account, currency, amount)
+   * closes the attempt and raises a mismatch alert. Asking Bakong is done by bakongChecker,
+   * which batches and budgets the requests.
    */
-  async checkAttempt(
-    attempt: PaymentAttempt,
-    source: 'customer' | 'reconciler',
-    options: { minIntervalSeconds?: number } = {},
-  ): Promise<AttemptCheck> {
-    if (!attempt.md5) return { kind: 'pending' }
-    // Throttle per attempt to stay within Bakong's daily request quota.
-    const minInterval = (options.minIntervalSeconds ?? env.BAKONG_MIN_CHECK_INTERVAL_SECONDS) * 1000
-    if (attempt.lastCheckedAt && Date.now() - attempt.lastCheckedAt.getTime() < minInterval) {
-      return { kind: 'pending' }
-    }
+  async applyLookup(attempt: PaymentAttempt, lookup: TransactionLookup, source: 'customer' | 'reconciler'): Promise<AttemptCheck> {
     const configuration = getBakongConfiguration()
-    let lookup: Awaited<ReturnType<typeof bakongClient.checkTransactionByMd5>>
-    try {
-      lookup = await bakongClient.checkTransactionByMd5(attempt.md5, configuration.apiToken)
-    } catch (error) {
-      if (error instanceof BakongQuotaError) return { kind: 'paused' }
-      throw error
-    }
     if (lookup.kind === 'failed') {
       await paymentRepository.markAttemptFailed(attempt.id, lookup.message || 'Bakong reported the transfer as failed', 'bakong')
       return { kind: 'failed' }
     }
-    if (lookup.kind === 'not_found') {
-      await paymentRepository.touchAttempt(attempt.id)
-      return { kind: 'pending' }
-    }
+    if (lookup.kind === 'not_found') return { kind: 'pending' }
     const { transaction } = lookup
     if (
       transaction.toAccountId.toLowerCase() !== configuration.accountId.toLowerCase() ||

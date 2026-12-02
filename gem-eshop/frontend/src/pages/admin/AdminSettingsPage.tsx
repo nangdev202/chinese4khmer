@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { BellRing, CheckCircle2, CircleAlert, CreditCard, Megaphone, RotateCw, Send, Store } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
@@ -8,15 +8,38 @@ import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
 import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
-import type { StoreSettings } from '../../types/admin'
+import type { Integrations, StoreSettings } from '../../types/admin'
 import { formatDateTime } from '../../utils/format'
 
-function Check({ ok, label, hint }: { ok: boolean; label: string; hint?: string }) {
+function Check({ ok, label, hint }: { ok: boolean; label: string; hint?: ReactNode }) {
   return (
     <li className={`setup-check ${ok ? 'is-ok' : 'is-missing'}`}>
       {ok ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
       <span><b>{label}</b>{hint && <small>{hint}</small>}</span>
     </li>
+  )
+}
+
+/** Today's Bakong API requests: used vs. daily cap, with the share the day's pace allows so far. */
+function BakongUsage({ checks }: { checks: NonNullable<Integrations['khqr']['checks']> }) {
+  const used = Math.min(100, (checks.used / checks.limit) * 100)
+  const paced = Math.min(100, (checks.paced / checks.limit) * 100)
+  const pace = checks.exhausted
+    ? `Limit reached: automatic KHQR confirmation resumes ${formatDateTime(checks.resetsAt)}. Confirm payments manually until then.`
+    : checks.intervalSeconds === null
+      ? 'Ahead of pace: only last-chance checks and customer requests until the budget catches up.'
+      : `Re-checking open QRs every ${checks.intervalSeconds}s while customers watch; instant check when they come back from their bank app.`
+  return (
+    <span className={`bakong-usage${checks.exhausted ? ' is-exhausted' : ''}`}>
+      <span className="bakong-usage-line">
+        Bakong checks today: <b>{checks.used}</b> / {checks.limit} · resets {formatDateTime(checks.resetsAt)}
+      </span>
+      <span className="bakong-usage-bar" role="img" aria-label={`${checks.used} of ${checks.limit} requests used`}>
+        <span className="bakong-usage-fill" style={{ width: `${used}%` }} />
+        <span className="bakong-usage-pace" style={{ left: `${paced}%` }} title="Budget the day's pace allows so far" />
+      </span>
+      <span className="bakong-usage-line">{pace}</span>
+    </span>
   )
 }
 
@@ -141,7 +164,10 @@ export function AdminSettingsPage() {
               <ul className="setup-checks">
                 <Check
                   hint={config.khqr.configured
-                    ? `${config.khqr.merchantName ?? 'Merchant'} · ${config.khqr.currencies.join(', ')}${config.khqr.checksPausedUntil ? ` · Bakong checks paused until ${formatDateTime(config.khqr.checksPausedUntil)} (daily limit)` : ''}`
+                    ? <>
+                        {config.khqr.merchantName ?? 'Merchant'} · {config.khqr.currencies.join(', ')}
+                        {config.khqr.checks && <BakongUsage checks={config.khqr.checks} />}
+                      </>
                     : 'Set BAKONG_API_TOKEN, BAKONG_ACCOUNT_ID and BAKONG_MERCHANT_NAME'}
                   label="Bakong KHQR"
                   ok={config.khqr.configured}

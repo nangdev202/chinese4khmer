@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BellOff, Boxes, CheckCircle2, CircleDollarSign,
-  ExternalLink, LifeBuoy, Minus, PackageCheck, Receipt, ShoppingCart, UsersRound, Wallet,
+  AlertTriangle, ArrowRight, BellOff, Boxes, CheckCircle2, CircleDollarSign,
+  ExternalLink, LifeBuoy, PackageCheck, Receipt, ShoppingCart, UsersRound, Wallet,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
 import { CustomerCell } from '../../components/panel/CustomerCell'
+import { Kpi, Trend } from '../../components/panel/Kpi'
 import { MethodBadge } from '../../components/panel/MethodBadge'
 import { PanelHeader } from '../../components/panel/PanelHeader'
 import { EmptyState, PanelState } from '../../components/panel/PanelState'
@@ -20,38 +21,6 @@ import { formatAmount, timeAgo } from '../../utils/format'
 import { methodName } from './adminLabels'
 
 const RANGES = [7, 30, 90] as const
-
-/** Percentage change, or null when there is nothing to compare against. */
-function change(now: number, before: number) {
-  if (!before) return now ? null : 0
-  return ((now - before) / before) * 100
-}
-
-function Trend({ now, before, days }: { now: number; before: number; days: number }) {
-  const pct = change(now, before)
-  if (pct === null) return <span className="dash-trend is-new">New vs prior {days}d</span>
-  const rounded = Math.round(pct)
-  const tone = rounded > 0 ? 'is-up' : rounded < 0 ? 'is-down' : 'is-flat'
-  const Icon = rounded > 0 ? ArrowUpRight : rounded < 0 ? ArrowDownRight : Minus
-  return (
-    <span className={`dash-trend ${tone}`} title={`Previous ${days} days: ${before.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}>
-      <Icon size={13} aria-hidden="true" /> {Math.abs(rounded)}% <small>vs prior {days}d</small>
-    </span>
-  )
-}
-
-function Kpi({ icon, tone, label, value, foot }: { icon: ReactNode; tone: string; label: string; value: ReactNode; foot: ReactNode }) {
-  return (
-    <article className="dash-kpi">
-      <div className="dash-kpi-head">
-        <span className={`dash-kpi-icon tone-${tone}`} aria-hidden="true">{icon}</span>
-        <span className="dash-kpi-label">{label}</span>
-      </div>
-      <strong className="dash-kpi-value">{value}</strong>
-      <div className="dash-kpi-foot">{foot}</div>
-    </article>
-  )
-}
 
 type Task = { key: string; to: string; icon: ReactNode; tone: 'warn' | 'danger' | 'info'; title: ReactNode; hint: string }
 
@@ -169,28 +138,28 @@ export function AdminDashboardPage() {
           <>
             <section className="dash-kpis" aria-label="Key figures">
               <Kpi
-                foot={period ? <Trend before={period.previousRevenue} days={days} now={period.revenue} /> : null}
+                foot={period ? <Trend against={`prior ${days}d`} before={period.previousRevenue} now={period.revenue} /> : null}
                 icon={<CircleDollarSign size={18} />}
                 label={`Revenue · ${days}d`}
                 tone="green"
                 value={formatAmount(rangeRevenue)}
               />
               <Kpi
-                foot={period ? <Trend before={period.previousPaidOrders} days={days} now={paidOrders} /> : null}
+                foot={period ? <Trend against={`prior ${days}d`} before={period.previousPaidOrders} now={paidOrders} /> : null}
                 icon={<ShoppingCart size={18} />}
                 label={`Paid orders · ${days}d`}
                 tone="blue"
                 value={paidOrders.toLocaleString('en-US')}
               />
               <Kpi
-                foot={period ? <Trend before={previousAverage} days={days} now={average} /> : null}
+                foot={period ? <Trend against={`prior ${days}d`} before={previousAverage} now={average} /> : null}
                 icon={<Receipt size={18} />}
                 label="Average order"
                 tone="amber"
                 value={formatAmount(average)}
               />
               <Kpi
-                foot={period ? <Trend before={period.previousNewCustomers} days={days} now={period.newCustomers} /> : null}
+                foot={period ? <Trend against={`prior ${days}d`} before={period.previousNewCustomers} now={period.newCustomers} /> : null}
                 icon={<UsersRound size={18} />}
                 label="Customers"
                 tone="violet"

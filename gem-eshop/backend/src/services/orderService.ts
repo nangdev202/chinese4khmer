@@ -9,6 +9,7 @@ import type { OrderPaymentMethod, OrderStatus } from '../types/payments.js'
 import { catalogRepository } from '../repositories/catalogRepository.js'
 import { catalogService } from './catalogService.js'
 import { flushOrderEvents } from './orderEvents.js'
+import { assertCodeUsable, quote } from './promotionService.js'
 
 /** Events a customer sees on their order timeline (admin notes and internal details are left out). */
 const CUSTOMER_EVENT_TYPES = new Set([
@@ -53,59 +54,90 @@ type RequestedOrderItem = Pick<OrderItem, 'productId' | 'playerId'> & {
   optionId?: string
 }
 
+/** Looks up each requested item at its list price (no promotions yet). */
+async function resolveItems(requestedItems: RequestedOrderItem[]) {
+  return Promise.all(requestedItems.map(async (item) => {
+    const product = await catalogService.getBase(item.productId)
+    if (!product) throw new HttpError(400, `Unknown product: ${item.productId}`)
+    if (product.sourceUrl) {
+      throw new HttpError(400, `${product.name} is a source listing and cannot be purchased here`)
+    }
+    const option = product.options?.find(({ id }) => id === item.optionId)
+    if (product.options?.length && !option) {
+      throw new HttpError(400, `Choose a valid option for ${product.name}`)
+    }
+    if (item.optionId && !option) {
+      throw new HttpError(400, `Unknown product option: ${item.optionId}`)
+    }
+    return { product, option, item }
+  }))
+}
+
 export const orderService = {
+  /** Cart prices with live sales and an optional coupon code (nothing is reserved). */
+  async quote(requestedItems: RequestedOrderItem[], code?: string, userId?: string) {
+    const resolved = await resolveItems(requestedItems)
+    return quote(
+      resolved.map(({ product, option }) => ({ id: product.id, category: product.category, listPrice: option?.price ?? product.price })),
+      { code, userId: userId && /^[1-9]\d*$/.test(userId) ? Number(userId) : undefined },
+    )
+  },
+
   async create(
     userId: string,
     name: string,
     email: string,
     requestedItems: RequestedOrderItem[],
     paymentMethod: OrderPaymentMethod = 'khqr',
+    promotionCode?: string,
+    /**
+     * `counter`: a POS sale by staff, which ignores the online-ordering pause and online method
+     * switches. `customerLimit: false` skips per-customer code limits (shared walk-in account).
+     */
+    options: { counter?: boolean; customerLimit?: boolean } = {},
   ) {
     if (!/^[1-9]\d*$/.test(userId) || !Number.isSafeInteger(Number(userId))) {
       throw new HttpError(401, 'Invalid user session')
     }
-    await authService.assertActive(userId)
-    await storeSettings.assertOrderingOpen()
-    await storeSettings.assertMethodEnabled(paymentMethod)
-    const items = await Promise.all(requestedItems.map(async (item) => {
-      const product = await catalogService.get(item.productId)
-      if (!product) throw new HttpError(400, `Unknown product: ${item.productId}`)
-      if (product.sourceUrl) {
-        throw new HttpError(400, `${product.name} is a source listing and cannot be purchased here`)
-      }
-      const option = product.options?.find(({ id }) => id === item.optionId)
-      if (product.options?.length && !option) {
-        throw new HttpError(400, `Choose a valid option for ${product.name}`)
-      }
-      if (item.optionId && !option) {
-        throw new HttpError(400, `Unknown product option: ${item.optionId}`)
-      }
+    if (!options.counter) {
+      if (paymentMethod === 'cash') throw new HttpError(400, 'Cash is only accepted in store')
+      await authService.assertActive(userId)
+      await storeSettings.assertOrderingOpen()
+      await storeSettings.assertMethodEnabled(paymentMethod)
+    }
+    const resolved = await resolveItems(requestedItems)
+    for (const { product, item } of resolved) {
       if (product.category === 'Top-up' && !item.playerId?.trim()) {
         throw new HttpError(400, `Player ID is required for ${product.name}`)
       }
       if (product.id === 'mlbb-kh' && !/^\d+\(\d+\)$/.test(item.playerId?.trim() ?? '')) {
         throw new HttpError(400, 'Enter both the Mobile Legends Player ID and Zone ID')
       }
-      return {
-        productId: product.id,
-        productName: option ? `${product.name} - ${option.name}` : product.name,
-        unitPrice: option?.price ?? product.price,
-        ...(item.playerId?.trim() ? { playerId: item.playerId.trim() } : {}),
-      }
+    }
+    const priced = await quote(
+      resolved.map(({ product, option }) => ({ id: product.id, category: product.category, listPrice: option?.price ?? product.price })),
+      { code: promotionCode, userId: options.customerLimit === false ? undefined : Number(userId) },
+    )
+    assertCodeUsable(priced)
+    const items = resolved.map(({ product, option, item }, index) => ({
+      productId: product.id,
+      productName: option ? `${product.name} - ${option.name}` : product.name,
+      unitPrice: priced.lines[index].unitPrice,
+      listPrice: priced.lines[index].listPrice,
+      ...(priced.lines[index].promotionId ? { promotionId: priced.lines[index].promotionId } : {}),
+      ...(item.playerId?.trim() ? { playerId: item.playerId.trim() } : {}),
     }))
     await assertInStock(items)
-    const totalInCents = items.reduce(
-      (sum, item) => sum + Math.round(item.unitPrice * 100),
-      0,
-    )
-    const total = totalInCents / 100
     const order = await orderRepository.create({
       userId: Number(userId),
       name,
       email: email.toLowerCase(),
       items,
-      total,
+      subtotal: priced.subtotal,
+      total: priced.total,
       paymentMethod,
+      ...(priced.discount ? { discount: priced.discount } : {}),
+      ...(options.customerLimit === false ? { checkCustomerLimit: false } : {}),
     })
     flushOrderEvents()
     return order

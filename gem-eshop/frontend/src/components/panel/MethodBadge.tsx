@@ -1,4 +1,4 @@
-import { CreditCard, QrCode, Send, Wallet } from 'lucide-react'
+import { Banknote, CreditCard, QrCode, Send, Wallet } from 'lucide-react'
 import { paymentMethodNames } from '../../utils/format'
 
 const ICONS: Record<string, typeof QrCode> = {
@@ -6,6 +6,7 @@ const ICONS: Record<string, typeof QrCode> = {
   card: CreditCard, stripe: CreditCard,
   telegram: Send,
   wallet: Wallet,
+  cash: Banknote,
 }
 
 /** Payment method or provider with its icon ("KHQR", "Stripe", "Telegram"...). */

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#c25aa8"/><stop offset="1" stop-color="#5a2150"/></linearGradient>
+    <linearGradient id="cover" x2="0" y2="1"><stop stop-color="#eba4d8"/><stop offset="1" stop-color="#a9468f"/></linearGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <circle cx="512" cy="92" r="150" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+  <circle cx="512" cy="92" r="112" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="2"/>
+  <path d="M0 350 170 262l110 50 140-110 220 130v88H0Z" fill="#5a2150" fill-opacity=".45"/>
+  <g transform="translate(-14 16) rotate(-6 496 212)">
+    <rect x="414" y="92" width="178" height="244" rx="10" fill="#000" fill-opacity=".22" transform="translate(10 10)"/>
+    <rect x="406" y="88" width="180" height="246" rx="10" fill="url(#cover)"/>
+    <rect x="406" y="88" width="18" height="246" rx="6" fill="#000" fill-opacity=".18"/>
+    <rect x="440" y="106" width="128" height="208" rx="6" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+    <g transform="translate(504 190)" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"><path d="M-14 30c-38-26-31-57-8-52 5 1 7 5 8 9 1-4 3-8 8-9 23-5 30 26-8 52Z"/><path d="M22 40C2 26 6 10 18 12c3 1 4 3 4 5 1-2 2-4 5-5 12-2 16 14-5 28Z"/></g>
+    <rect x="462" y="270" width="84" height="7" rx="3.5" fill="#fff" fill-opacity=".75"/>
+    <rect x="476" y="286" width="56" height="6" rx="3" fill="#fff" fill-opacity=".5"/>
+  </g>
+  <text x="44" y="70" fill="#fff" fill-opacity=".85" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="4">FREE EBOOK</text>
+  <text x="42" y="244" fill="#fff" font-family="Arial,sans-serif" font-size="44" font-weight="800" letter-spacing="-1">Body Language</text>
+  <text x="42" y="292" fill="#fff" font-family="Arial,sans-serif" font-size="44" font-weight="800" letter-spacing="-1">and Attraction</text>
+  <text x="44" y="328" fill="#fff" fill-opacity=".78" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="2">BY JOANNE FALLWATER</text>
+  <rect x="44" y="350" width="92" height="4" rx="2" fill="#ffd9ef"/>
+</svg>

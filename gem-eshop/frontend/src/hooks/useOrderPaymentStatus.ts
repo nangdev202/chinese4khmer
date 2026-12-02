@@ -32,7 +32,7 @@ export function useOrderPaymentStatus(
       setError(undefined)
     }
     try {
-      const result = await paymentsApi.checkStatus(orderId, !silent)
+      const result = await paymentsApi.checkStatus(orderId, silent ? undefined : 'manual')
       setStatus(result.status)
       setPaidAt(result.paidAt)
       if (result.status !== 'Awaiting payment') {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Ban, Mail, Send, ShieldCheck, ShoppingBag, Users, Wallet } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -119,6 +119,7 @@ export function AdminCustomerDetailPage() {
   const action = useAction()
   const [walletAmount, setWalletAmount] = useState('')
   const [walletDescription, setWalletDescription] = useState('')
+  const walletRequestId = useRef<string | null>(null)
   const user = data?.user
   const isMe = me?.id === userId
 
@@ -136,11 +137,18 @@ export function AdminCustomerDetailPage() {
       return
     }
     if (!window.confirm(`${amount > 0 ? 'Add' : 'Deduct'} ${formatAmount(Math.abs(amount))} ${amount > 0 ? 'to' : 'from'} ${user?.name}'s wallet?`)) return
-    const updated = await action.run(() => adminApi.adjustWallet(userId, { amount, description: walletDescription.trim() }))
+    const requestId = walletRequestId.current ?? crypto.randomUUID()
+    walletRequestId.current = requestId
+    const updated = await action.run(() => adminApi.adjustWallet(userId, {
+      amount,
+      description: walletDescription.trim(),
+      requestId,
+    }))
     if (updated) {
       setData(updated)
       setWalletAmount('')
       setWalletDescription('')
+      walletRequestId.current = null
     }
   }
 
@@ -195,7 +203,10 @@ export function AdminCustomerDetailPage() {
                     <span>Adjustment (USD; negative to deduct)</span>
                     <input
                       className="panel-input"
-                      onChange={(event) => setWalletAmount(event.target.value)}
+                      onChange={(event) => {
+                        walletRequestId.current = null
+                        setWalletAmount(event.target.value)
+                      }}
                       required
                       step="0.01"
                       type="number"
@@ -207,7 +218,10 @@ export function AdminCustomerDetailPage() {
                     <input
                       className="panel-input"
                       maxLength={255}
-                      onChange={(event) => setWalletDescription(event.target.value)}
+                      onChange={(event) => {
+                        walletRequestId.current = null
+                        setWalletDescription(event.target.value)
+                      }}
                       required
                       value={walletDescription}
                     />

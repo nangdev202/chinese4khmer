@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
@@ -126,9 +125,15 @@ export const walletRepository = {
     return { balance: Number(balance[0]?.balance ?? 0), currency: 'USD', entries: entries.map(toEntry) }
   },
 
-  async adjust(userId: string, actorUserId: string, amount: number, description: string) {
+  async adjust(userId: string, actorUserId: string, amount: number, description: string, requestId: string) {
     await inTransaction(async (connection) => {
       const balance = await lockWalletBalance(connection, userId)
+      const idempotencyKey = `admin-adjustment:${actorUserId}:${requestId}`
+      const [existing] = await connection.execute<(RowDataPacket & { id: number })[]>(
+        'SELECT id FROM wallet_ledger WHERE idempotencyKey = ? FOR UPDATE',
+        [idempotencyKey],
+      )
+      if (existing[0]) return
       if (balance + amount < 0) throw new HttpError(409, 'Adjustment would make the wallet balance negative')
       await insertWalletEntry(connection, {
         userId,
@@ -136,7 +141,7 @@ export const walletRepository = {
         entryType: 'adjustment',
         description,
         actorUserId,
-        idempotencyKey: `admin-adjustment:${randomUUID()}`,
+        idempotencyKey,
       })
     })
     return this.account(userId)

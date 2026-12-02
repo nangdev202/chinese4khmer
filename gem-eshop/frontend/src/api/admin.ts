@@ -2,7 +2,8 @@ import type { StoreOrder } from '../types/store'
 import type {
   ActivityEvent,
   AdminNote,
-  AdminPromotion,
+  Promotion,
+  PromotionInput,
   AdminSearchResults,
   PendingDelivery,
   StoreSettings,
@@ -28,9 +29,14 @@ import type {
   OrdersSummary,
   PaymentsSummary,
   SupportSummary,
+  ReportGroup,
+  SalesReport,
 } from '../types/admin'
 import { apiRequest, apiUrl, jsonBody } from './client'
-import type { WalletAccount } from '../types/store'
+import type { CartQuote, WalletAccount } from '../types/store'
+import type { KhqrPayment, PaymentStatus } from './payments'
+
+export type PosItem = { productId: string; optionId?: string; playerId?: string }
 
 export type Query = Record<string, string | number | undefined>
 
@@ -50,6 +56,25 @@ const id = encodeURIComponent
 export const adminApi = {
   dashboard(days = 30) {
     return apiRequest<DashboardStats>(`/admin/dashboard${toQuery({ days })}`)
+  },
+  /** Sales report for an inclusive date range (YYYY-MM-DD); the server picks the grouping when omitted. */
+  async salesReport(query: { from: string; to: string; group?: ReportGroup }) {
+    return (await apiRequest<{ report: SalesReport }>(`/admin/reports/sales${toQuery(query)}`)).report
+  },
+  /** POS: live prices for the register ticket. */
+  async posQuote(items: PosItem[], promotionCode?: string, email?: string) {
+    return (await apiRequest<{ quote: CartQuote }>('/admin/pos/quote', jsonBody('POST', { items, promotionCode, email }))).quote
+  },
+  /** POS: ring up a counter sale. Cash is paid immediately; KHQR waits for the scan. */
+  posSell(sale: { items: PosItem[]; paymentMethod: 'cash' | 'khqr'; promotionCode?: string; name?: string; email?: string; cashReceived?: number }) {
+    return apiRequest<{ order: StoreOrder; cashReceived?: number; change?: number }>('/admin/pos/sales', jsonBody('POST', sale))
+  },
+  posKhqr(orderId: string, currency: 'USD' | 'KHR' = 'USD') {
+    return apiRequest<KhqrPayment>(`/admin/pos/orders/${id(orderId)}/khqr`, jsonBody('POST', { currency }))
+  },
+  /** `now`: ask Bakong right away (cashier pressed "Check now"); otherwise only read the order. */
+  posCheck(orderId: string, now = false) {
+    return apiRequest<PaymentStatus>(`/admin/pos/orders/${id(orderId)}/check`, jsonBody('POST', now ? { now } : {}))
   },
   balances() {
     return apiRequest<BalanceOverview>('/admin/balances')
@@ -135,7 +160,7 @@ export const adminApi = {
   updateUser(userId: string, changes: { isAdmin?: boolean; status?: AdminUser['status'] }) {
     return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(`/admin/users/${id(userId)}`, jsonBody('PATCH', changes))
   },
-  adjustWallet(userId: string, adjustment: { amount: number; description: string }) {
+  adjustWallet(userId: string, adjustment: { amount: number; description: string; requestId: string }) {
     return apiRequest<{ user: AdminUser; orders: StoreOrder[]; wallet: WalletAccount }>(
       `/admin/users/${id(userId)}/wallet-adjustments`,
       jsonBody('POST', adjustment),
@@ -200,21 +225,24 @@ export const adminApi = {
     return apiRequest<StoreSettings>('/admin/settings/store', jsonBody('PUT', changes))
   },
 
-  // Promotions
-  promotions(query?: Query) {
-    return apiRequest<{ promotions: AdminPromotion[] }>(`/admin/promotions${toQuery(query)}`)
+  // Promotions (automatic sales and coupon codes)
+  async promotions(query?: Query) {
+    return (await apiRequest<{ promotions: Promotion[] }>(`/admin/promotions${toQuery(query)}`)).promotions
   },
-  promotion(code: string) {
-    return apiRequest<AdminPromotion>(`/admin/promotions/${code}`)
+  async promotion(promotionId: string) {
+    return (await apiRequest<{ promotion: Promotion }>(`/admin/promotions/${encodeURIComponent(promotionId)}`)).promotion
   },
-  async createPromotion(code: string, input: { type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number; maxUses?: number; isActive?: boolean }) {
-    return (await apiRequest<{ promotion: AdminPromotion }>('/admin/promotions', jsonBody('POST', { code, ...input }))).promotion
+  async createPromotion(input: PromotionInput) {
+    return (await apiRequest<{ promotion: Promotion }>('/admin/promotions', jsonBody('POST', input))).promotion
   },
-  async updatePromotion(code: string, changes: Partial<{ type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number; maxUses?: number; isActive?: boolean }>) {
-    return (await apiRequest<{ promotion: AdminPromotion }>(`/admin/promotions/${code}`, jsonBody('PATCH', changes))).promotion
+  async updatePromotion(promotionId: string, input: PromotionInput) {
+    return (await apiRequest<{ promotion: Promotion }>(`/admin/promotions/${encodeURIComponent(promotionId)}`, jsonBody('PUT', input))).promotion
   },
-  async deletePromotion(code: string) {
-    await apiRequest(`/admin/promotions/${code}`, { method: 'DELETE' })
+  async setPromotionActive(promotionId: string, isActive: boolean) {
+    return (await apiRequest<{ promotion: Promotion }>(`/admin/promotions/${encodeURIComponent(promotionId)}/active`, jsonBody('PATCH', { isActive }))).promotion
+  },
+  async deletePromotion(promotionId: string) {
+    await apiRequest(`/admin/promotions/${encodeURIComponent(promotionId)}`, { method: 'DELETE' })
   },
 
   /** Download URL for a CSV export with the same filters as the list. */

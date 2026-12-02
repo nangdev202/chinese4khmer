@@ -22,15 +22,28 @@ function columnPath(x: number, y: number, width: number, height: number) {
   return `M${x},${y + height}V${y + r}Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}V${y + height}Z`
 }
 
-function dayLabel(day: string, style: 'short' | 'long') {
+type Group = 'day' | 'week' | 'month'
+
+/** Axis (short) and tooltip/table (long) label for a day, a week starting that day, or a month. */
+function dayLabel(day: string, style: 'short' | 'long', group: Group = 'day') {
   const [year, month, date] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', style === 'short'
+  const value = new Date(year, month - 1, date)
+  if (group === 'month') {
+    return new Intl.DateTimeFormat('en-US', style === 'short' ? { month: 'short' } : { month: 'long', year: 'numeric' }).format(value)
+  }
+  const text = new Intl.DateTimeFormat('en-US', style === 'short'
     ? { month: 'short', day: 'numeric' }
-    : { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(year, month - 1, date))
+    : { weekday: 'short', month: 'short', day: 'numeric' }).format(value)
+  return group === 'week' && style === 'long' ? `Week of ${text}` : text
 }
 
-/** Daily paid revenue as a single-series column chart, with a hover tooltip and a table view. */
-export function RevenueChart({ data }: { data: Point[] }) {
+const GROUP_NOUN: Record<Group, string> = { day: 'Day', week: 'Week', month: 'Month' }
+
+/**
+ * Paid revenue per day (or per week/month with `group`) as a single-series column chart,
+ * with a hover tooltip and a table view.
+ */
+export function RevenueChart({ data, group = 'day' }: { data: Point[]; group?: Group }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const [active, setActive] = useState<number | null>(null)
@@ -54,7 +67,7 @@ export function RevenueChart({ data }: { data: Point[] }) {
 
   return (
     <div className="revenue-chart" ref={wrapRef}>
-      <svg aria-label="Daily revenue" height={HEIGHT} role="img" width={width}>
+      <svg aria-label={`Revenue per ${GROUP_NOUN[group].toLowerCase()}`} height={HEIGHT} role="img" width={width}>
         {ticks.map((tick) => {
           const y = PAD.top + innerHeight - (tick / max) * innerHeight
           return (
@@ -81,7 +94,7 @@ export function RevenueChart({ data }: { data: Point[] }) {
               )}
               {showLabel && (
                 <text className="chart-axis-label" textAnchor="middle" x={PAD.left + index * band + band / 2} y={HEIGHT - 8}>
-                  {dayLabel(point.day, 'short')}
+                  {dayLabel(point.day, 'short', group)}
                 </text>
               )}
               {/* Hit target: the whole column band, larger than the bar. */}
@@ -108,7 +121,7 @@ export function RevenueChart({ data }: { data: Point[] }) {
             top: 4,
           }}
         >
-          <span>{dayLabel(activePoint.day, 'long')}</span>
+          <span>{dayLabel(activePoint.day, 'long', group)}</span>
           <b>{formatAmount(activePoint.revenue)}</b>
           <small>{activePoint.orders} order{activePoint.orders === 1 ? '' : 's'} placed</small>
         </div>
@@ -116,10 +129,10 @@ export function RevenueChart({ data }: { data: Point[] }) {
       <details className="chart-table">
         <summary>View as table</summary>
         <table>
-          <thead><tr><th>Day</th><th>Orders</th><th>Paid revenue</th></tr></thead>
+          <thead><tr><th>{GROUP_NOUN[group]}</th><th>Orders</th><th>Paid revenue</th></tr></thead>
           <tbody>
             {data.filter((point) => point.orders || point.revenue).map((point) => (
-              <tr key={point.day}><td>{dayLabel(point.day, 'long')}</td><td>{point.orders}</td><td>{formatAmount(point.revenue)}</td></tr>
+              <tr key={point.day}><td>{dayLabel(point.day, 'long', group)}</td><td>{point.orders}</td><td>{formatAmount(point.revenue)}</td></tr>
             ))}
           </tbody>
         </table>

@@ -170,7 +170,7 @@
   align-items: baseline;
   gap: 3px;
   color: #242923;
-  font-family: "Google Sans", "Segoe UI", sans-serif;
+  font-family: var(--font-app);
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.07em;
@@ -768,7 +768,7 @@ html[lang='km'] :is(
 
 .stack-card-label {
   margin-top: 16px;
-  font-family: Georgia, serif;
+  font-family: var(--font-app);
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.045em;
@@ -776,7 +776,7 @@ html[lang='km'] :is(
 }
 
 html[lang='km'] .stack-card-label {
-  font-family: "Kantumruy Pro", "Segoe UI", sans-serif;
+  font-family: var(--font-app);
   letter-spacing: 0;
   line-height: 1.45;
 }
@@ -1309,7 +1309,7 @@ html[lang='km'] .stack-card-label {
   display: block;
   max-width: 100%;
   overflow: hidden;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-app);
   font-size: 19px;
   font-weight: 900;
   letter-spacing: -0.08em;
@@ -4732,4 +4732,312 @@ html[lang='km'] .orders-heading h1 {
     top: 12px;
     right: 12px;
   }
+
+  .product-sale-flag {
+    top: 12px;
+    left: 12px;
+  }
+}
+
+/* ---------- Popular right now: ranked items inside the top-up ticker ---------- */
+.popular-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.popular-tabs::-webkit-scrollbar { display: none; }
+.popular-tabs .filter-chip { flex: 0 0 auto; }
+
+.topup-ticker-item { position: relative; }
+
+/* Best seller gets a soft lime wash so it stands out while scrolling. */
+.topup-ticker-item.is-best {
+  border-color: #d6e8a0;
+  background: linear-gradient(150deg, #f4fbdc 0%, #fffefa 62%);
+}
+
+.topup-ticker-rank {
+  position: absolute;
+  top: -8px;
+  left: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #242323;
+  color: #fffefa;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 16px;
+}
+
+.topup-ticker-item.is-best .topup-ticker-rank { background: #d3f26c; color: #242323; }
+
+.topup-ticker-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.topup-ticker-flag.is-best { background: #242323; color: #d3f26c; }
+.topup-ticker-flag.is-fast { background: #fdf0d9; color: #8a5a00; }
+
+/* Room for the rank pill that sits on the card's top edge. */
+.popular-section .topup-ticker { padding-top: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .popular-section .topup-ticker { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .popular-section .topup-ticker-track { animation: none; }
+  .popular-section .topup-ticker-group[aria-hidden='true'] { display: none; }
+}
+
+/* ---------- Sales and promo codes ---------- */
+.product-sale-flag {
+  position: absolute;
+  /* Top-left: the top-right corner holds the product logo and the stock flag. */
+  top: 15px;
+  left: 15px;
+  z-index: 1;
+  padding: 6px 9px;
+  border-radius: 99px;
+  background: #e5484d;
+  box-shadow: 0 4px 12px rgb(229 72 77 / 28%);
+  color: #fff;
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.product-price-was {
+  margin-left: 6px;
+  color: #a19e95;
+  font-size: 0.85em;
+  font-weight: 500;
+  text-decoration-thickness: 1px;
+}
+
+.product-price.is-sale { color: #c2373c; }
+
+.product-option strong .product-price-was {
+  display: block;
+  margin: 1px 0 0;
+}
+
+.product-sale-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border: 1px dashed #f2b8ba;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #8f2a2e;
+  font-size: var(--text-label);
+}
+
+.product-sale-note b {
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #e5484d;
+  color: #fff;
+  font-size: var(--text-micro);
+}
+
+.checkout-summary li strong.is-sale { color: #c2373c; }
+
+.checkout-summary li strong s {
+  display: block;
+  color: #a19e95;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  text-align: right;
+}
+
+.checkout-coupon {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid #ecebe5;
+  border-bottom: 1px solid #ecebe5;
+}
+
+.checkout-coupon label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #55574d;
+  font-size: var(--text-label);
+  font-weight: 650;
+}
+
+.checkout-coupon-row {
+  display: flex;
+  gap: 8px;
+}
+
+.checkout-coupon-row input {
+  min-width: 0;
+  flex: 1;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #e0ded6;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-family: var(--font-app); font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+
+.checkout-coupon-row input:focus {
+  border-color: #a7cb43;
+  outline: 3px solid rgb(167 203 67 / 25%);
+}
+
+.checkout-coupon-row .button { min-height: 40px; padding: 0 16px; }
+
+.checkout-coupon-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px dashed #b9d84f;
+  border-radius: 10px;
+  background: #f4fbdc;
+  color: #44600c;
+  font-size: var(--text-label);
+  font-weight: 650;
+}
+
+.checkout-coupon-remove {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.checkout-coupon-remove:hover { background: rgb(68 96 12 / 10%); }
+
+.checkout-coupon-error {
+  margin: 0;
+  color: #b3261e;
+  font-size: var(--text-micro);
+}
+
+.checkout-breakdown {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-label);
+}
+
+.checkout-breakdown div,
+.checkout-discount-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: #55574d;
+}
+
+.checkout-breakdown .is-saving,
+.checkout-discount-row { color: #2f6b1c; }
+
+.checkout-discount-row span { display: inline-flex; align-items: center; gap: 6px; }
+
+.checkout-you-save {
+  margin: -4px 0 0;
+  color: #2f6b1c;
+  font-size: var(--text-micro);
+  font-weight: 650;
+  text-align: right;
+}
+
+/* ---------- Checkout: print receipt ---------- */
+.checkout-receipt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* ---------- Checkout: invoice card ---------- */
+.checkout-invoice { display: flex; flex-direction: column; gap: 14px; }
+.checkout-invoice-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed #dedbd2;
+}
+.checkout-invoice-head > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.checkout-invoice-label { color: #89867e; font-size: var(--text-micro); font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+.checkout-invoice .checkout-invoice-head h2 { margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.checkout-invoice-head small { color: #89867e; font-size: var(--text-micro); }
+.checkout-invoice-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 5px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--text-micro);
+  font-weight: 750;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.checkout-invoice-status.is-paid { color: #2f6b1c; background: #eef8e6; }
+.checkout-invoice-status.is-unpaid { color: #9a6a00; background: #fff6dd; }
+.checkout-invoice-status.is-failed { color: #b4312f; background: #fdeceb; }
+
+.checkout-invoice-meta { display: grid; gap: 8px; margin: 0; }
+.checkout-invoice-meta div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--text-label); }
+.checkout-invoice-meta dt { color: #89867e; }
+.checkout-invoice-meta dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; color: #34352e; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.checkout-invoice-meta dd small { color: #89867e; font-size: var(--text-micro); font-weight: 400; }
+
+.checkout-summary .checkout-invoice-items { gap: 10px; margin: 0; padding: 12px 0 0; border-top: 1px solid #efede8; }
+.checkout-summary .checkout-invoice-items li { padding-bottom: 10px; }
+.checkout-invoice-items li strong { display: flex; flex-direction: column; align-items: flex-end; }
+.checkout-invoice-items li s { color: #a3a097; font-size: var(--text-micro); font-weight: 400; }
+.checkout-invoice-loading { margin: 0; color: #89867e; font-size: var(--text-label); }
+
+.checkout-invoice-totals { display: grid; gap: 6px; margin: 0; }
+.checkout-invoice-totals div { display: flex; justify-content: space-between; gap: 10px; color: #55574d; font-size: var(--text-label); }
+.checkout-invoice-totals dt { display: inline-flex; align-items: center; gap: 6px; }
+.checkout-invoice-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.checkout-invoice-totals .is-saving { color: #2f6b1c; }
+.checkout-invoice-totals .is-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid #efede8; color: #242323; font-size: var(--text-prose); font-weight: 750; }
+.checkout-invoice-totals .is-khr { color: #89867e; font-size: var(--text-micro); }
+
+.checkout-invoice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.checkout-invoice-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; padding-inline: 10px; white-space: nowrap; }
+.checkout-invoice-actions > .button:first-child { grid-column: 1 / -1; }
+.checkout-invoice-note { margin: -4px 0 0; color: #89867e; font-size: var(--text-micro); text-align: center; }
+.checkout-invoice .checkout-security { margin: 0; }
+.checkout-invoice-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; font-size: var(--text-label); }
+.checkout-invoice-links a { display: inline-flex; align-items: center; gap: 5px; }
+.checkout-invoice-actions > .button:last-child:nth-child(even) { grid-column: 1 / -1; }
+.checkout-invoice-actions .button svg { flex: none; }
+@media (max-width: 420px) {
+  .checkout-invoice-actions .button { gap: 5px; padding-inline: 8px; font-size: 13px; }
 }

@@ -44,6 +44,8 @@ export type OrderLine = {
   productId: string
   productName: string
   unitPrice: number
+  /** Price before an automatic sale (only when higher than unitPrice). */
+  listPrice?: number
   playerId?: string
   delivery: { status: 'Pending' | 'Delivered'; data?: string; deliveredAt?: string }
 }
@@ -231,7 +233,14 @@ export type NotificationRecord = {
 }
 
 export type Integrations = {
-  khqr: { configured: boolean; merchantName?: string; currencies: string[]; checksPausedUntil?: string }
+  khqr: {
+    configured: boolean
+    merchantName?: string
+    currencies: string[]
+    checksPausedUntil?: string
+    /** Today's Bakong API requests (Cambodia day) and pacing. */
+    checks?: { day: string; used: number; limit: number; paced: number; headroom: number; reserve: number; exhausted: boolean; resetsAt: string; intervalSeconds: number | null }
+  }
   card: { configured: boolean; webhook: boolean }
   telegram: { configured: boolean; currency: string; updates: string }
   alerts: {
@@ -260,19 +269,47 @@ export type ActivityEvent = OrderEvent & { orderId: string; customerName: string
 
 export type AdminNote = { id: string; body: string; authorId?: string; authorName: string; createdAt: string }
 
-export type AdminPromotion = {
+export type PromotionKind = 'automatic' | 'code'
+export type PromotionScope = 'all' | 'category' | 'product'
+export type DiscountType = 'percentage' | 'fixed'
+
+export type Promotion = {
   id: string
-  code: string
-  type: 'percentage' | 'fixed'
+  name: string
+  /** automatic = sale without a code; code = coupon entered at checkout. */
+  kind: PromotionKind
+  code?: string
+  type: DiscountType
   value: number
-  minOrderAmount?: number | null
-  maxUses?: number | null
-  currentUses: number
+  scope: PromotionScope
+  /** Category names (scope category) or product ids (scope product). */
+  targets: string[]
+  minOrderAmount?: number
+  maxUses?: number
+  maxUsesPerCustomer?: number
+  uses: number
+  discountGiven: number
   isActive: boolean
   startsAt: string
-  endsAt?: string | null
+  endsAt?: string
   createdAt: string
   updatedAt: string
+}
+
+export type PromotionInput = {
+  name: string
+  kind: PromotionKind
+  code?: string | null
+  type: DiscountType
+  value: number
+  scope: PromotionScope
+  targets: string[]
+  minOrderAmount?: number | null
+  maxUses?: number | null
+  maxUsesPerCustomer?: number | null
+  isActive: boolean
+  startsAt?: string | null
+  endsAt?: string | null
 }
 
 export type StoreSettings = {
@@ -293,4 +330,48 @@ export type AdminSearchResults = {
   customers: { id: string; name: string; email: string; isAdmin: boolean; status: string }[]
   products: { id: string; name: string; category: string; price: number; isActive: boolean }[]
   tickets: { id: string; subject: string; email: string; status: string }[]
+}
+
+export type ReportGroup = 'day' | 'week' | 'month'
+
+/** Headline figures for one report window. Paid orders count on the day they were paid. */
+export type ReportTotals = {
+  /** Item prices before any sale or code (paid orders). */
+  grossSales: number
+  saleDiscounts: number
+  codeDiscounts: number
+  discounts: number
+  refunds: number
+  /** Paid totals less USD refunds. */
+  netSales: number
+  orders: number
+  paidOrders: number
+  awaitingOrders: number
+  failedOrders: number
+  averageOrder: number
+  itemsSold: number
+  customers: number
+  newCustomers: number
+  walletTopups: number
+  walletTopupAmount: number
+}
+
+export type SalesReport = {
+  from: string
+  to: string
+  group: ReportGroup
+  previous: { from: string; to: string; totals: ReportTotals }
+  totals: ReportTotals
+  series: { period: string; orders: number; paidOrders: number; netSales: number; discounts: number; itemsSold: number }[]
+  paymentMethods: { method: string; orders: number; netSales: number }[]
+  categories: { category: string; itemsSold: number; sales: number }[]
+  products: { productId: string; name: string; category: string; itemsSold: number; sales: number }[]
+  promotions: { id: string; name: string; code?: string; kind: string; uses: number; discount: number }[]
+  hours: { hour: number; paidOrders: number; netSales: number }[]
+  transactions: {
+    id: string; at: string; name: string; email: string; status: StoreOrder['status']; method: string
+    itemCount: number; total: number; discount: number; promotionCode?: string; refunded: number
+  }[]
+  transactionsTruncated: boolean
+  generatedAt: string
 }

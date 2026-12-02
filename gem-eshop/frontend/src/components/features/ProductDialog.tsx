@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import type { Product } from '../../types/store'
 import { groupProductOptions, optionGroupTranslationKeys } from '../../utils/productOptions'
 import { formatPrice } from '../../utils/formatPrice'
+import { originalPrice, saleTag } from '../../utils/sale'
 import { ProductArt } from '../ui/ProductArt'
 import { useLanguage } from '../../i18n'
 
@@ -93,7 +94,12 @@ export function ProductDialog({
                         type="button"
                       >
                         <span>{option.name}</span>
-                        <strong>{formatPrice(option.price)}</strong>
+                        <strong>
+                          {formatPrice(option.price)}
+                          {option.compareAtPrice !== undefined && option.compareAtPrice > option.price && (
+                            <s className="product-price-was">{formatPrice(option.compareAtPrice)}</s>
+                          )}
+                        </strong>
                       </button>
                     ))}
                   </div>
@@ -117,8 +123,17 @@ export function ProductDialog({
                 : product.priceLabel?.startsWith('From ')
                   ? t('from', { price: product.priceLabel.slice(5) })
                   : product.priceLabel ?? formatPrice(product.price)}
+              {!product.sourceUrl && originalPrice(product, selectedOption?.id) !== undefined && (
+                <s className="product-price-was">{formatPrice(originalPrice(product, selectedOption?.id)!)}</s>
+              )}
             </strong>
           </div>
+          {product.sale && saleTag(product.sale) && (
+            <p className="product-sale-note">
+              <b>{saleTag(product.sale)}</b> {product.sale.name}
+              {product.sale.endsAt && <> · {t('saleEnds', { date: new Date(product.sale.endsAt).toLocaleDateString() })}</>}
+            </p>
+          )}
           {product.sourceUrl ? (
             <a className="button button-dark dialog-add" href={product.sourceUrl} rel="noopener noreferrer" target="_blank">
               {t('openEbookSource')} <ExternalLink size={17} />

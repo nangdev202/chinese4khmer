@@ -1,19 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  Activity,
-  BarChart3,
-  Boxes,
-  PackageCheck,
-  Search,
-  CreditCard,
-  LifeBuoy,
-  LogOut,
-  Package,
-  Settings,
-  ShoppingCart,
-  Store,
-  Users,
-} from 'lucide-react'
+import { Activity, BadgePercent, BarChart3, Boxes, Calculator, CreditCard, FileBarChart, LifeBuoy, LogOut, Package, PackageCheck, Search, Settings, ShoppingCart, Store, Users } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
@@ -123,10 +109,13 @@ export function AdminLayout() {
       gate={gate}
       nav={isAdmin ? [
         { to: '/admin', label: 'Dashboard', icon: BarChart3, end: true },
+        { to: '/admin/pos', label: 'Point of sale', icon: Calculator },
+        { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
         { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
         { to: '/admin/fulfillment', label: 'Fulfillment', icon: PackageCheck, badge: badges.deliveries },
         { to: '/admin/products', label: 'Products', icon: Package },
         { to: '/admin/inventory', label: 'Inventory', icon: Boxes, badge: badges.stock },
+        { to: '/admin/promotions', label: 'Promotions', icon: BadgePercent },
         { to: '/admin/customers', label: 'Customers', icon: Users },
         { to: '/admin/support', label: 'Support', icon: LifeBuoy, badge: badges.tickets },
         { to: '/admin/payments', label: 'Payments', icon: CreditCard },

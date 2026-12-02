@@ -9,6 +9,7 @@ import type { CartItem, Product } from '../types/store'
 import { useLanguage } from '../i18n'
 import { catalogApi, wishlistApi } from '../api'
 import { formatPrice } from '../utils/formatPrice'
+import { originalPrice, saleTag } from '../utils/sale'
 import { groupProductOptions, optionGroupTranslationKeys } from '../utils/productOptions'
 
 type ProductDetailPageProps = {
@@ -135,7 +136,12 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
                             type="button"
                           >
                             <span>{option.name}</span>
-                            <strong>{formatPrice(option.price)}</strong>
+                            <strong>
+                              {formatPrice(option.price)}
+                              {option.compareAtPrice !== undefined && option.compareAtPrice > option.price && (
+                                <s className="product-price-was">{formatPrice(option.compareAtPrice)}</s>
+                              )}
+                            </strong>
                           </button>
                         ))}
                       </div>
@@ -177,8 +183,19 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
               )}
               <div className="product-detail-price-row">
                 <span>{product.sourceUrl ? t('freeListing') : selectedOption?.name ?? t('startingAt')}</span>
-                <strong>{product.sourceUrl ? t('free') : formatPrice(selectedOption?.price ?? product.price)}</strong>
+                <strong>
+                  {product.sourceUrl ? t('free') : formatPrice(selectedOption?.price ?? product.price)}
+                  {!product.sourceUrl && originalPrice(product, selectedOption?.id) !== undefined && (
+                    <s className="product-price-was">{formatPrice(originalPrice(product, selectedOption?.id)!)}</s>
+                  )}
+                </strong>
               </div>
+              {product.sale && saleTag(product.sale) && (
+                <p className="product-sale-note">
+                  <b>{saleTag(product.sale)}</b> {product.sale.name}
+                  {product.sale.endsAt && <> · {t('saleEnds', { date: new Date(product.sale.endsAt).toLocaleDateString() })}</>}
+                </p>
+              )}
               <div className="product-detail-actions">
                 {product.sourceUrl ? (
                   <a className="button button-dark" href={product.sourceUrl} rel="noopener noreferrer" target="_blank">

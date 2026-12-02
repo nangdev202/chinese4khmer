@@ -1,7 +1,14 @@
 @import "tailwindcss";
 
+/* The whole system uses Kantumruy Pro (Latin and Khmer). */
+@theme {
+  --font-sans: "Kantumruy Pro", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Kantumruy Pro", "Segoe UI", system-ui, sans-serif;
+}
+
 :root {
-  font-family: "Kantumruy Pro", "Segoe UI", sans-serif;
+  --font-app: "Kantumruy Pro", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-app);
   font-size: 18px;
   color: #242323;
   background: #fbfaf8;
@@ -62,4 +69,9 @@ a {
 ::selection {
   color: #242323;
   background: #d3f26c;
+}
+
+/* Form controls and code samples do not inherit the page font by default in every browser. */
+button, input, select, textarea, code, kbd, pre, samp {
+  font-family: var(--font-app);
 }

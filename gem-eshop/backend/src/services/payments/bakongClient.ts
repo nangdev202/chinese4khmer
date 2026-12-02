@@ -70,6 +70,33 @@ export class BakongQuotaError extends HttpError {
   }
 }
 
+/** Bakong answered the batched lookup in a way this client does not understand. */
+export class BakongBulkUnsupportedError extends Error {}
+
+/** Most md5s Bakong accepts in one check_transaction_by_md5_list request. */
+export const BAKONG_BULK_LIMIT = 50
+
+const bulkItemSchema = z.object({
+  md5: z.string(),
+  status: z.string().nullish(),
+  message: z.string().nullish(),
+  data: z.unknown().nullish(),
+})
+
+/** Quota and token errors look the same on every endpoint. */
+function throwForCommonErrors(result: { errorCode?: number | null; responseMessage: string }) {
+  if (/request limit|limit .*exceeded|too many/i.test(result.responseMessage)) {
+    if (!bakongChecksPaused()) {
+      checksPausedUntil = nextCambodiaMidnight()
+      console.warn(`Bakong: ${result.responseMessage} Checks paused until ${new Date(checksPausedUntil).toISOString()}.`)
+    }
+    throw new BakongQuotaError()
+  }
+  if (result.errorCode === 6 || /unauthori[sz]ed|token/i.test(result.responseMessage)) {
+    throw new HttpError(502, 'Bakong rejected the API token. Renew BAKONG_API_TOKEN at https://api-bakong.nbc.gov.kh and restart the server.')
+  }
+}
+
 export function bakongEndpoint(path: string) {
   const baseUrl = env.BAKONG_API_URL.replace(/\/+$/, '').replace(/\/v1$/i, '')
   return `${baseUrl}/v1/${path}`
@@ -123,17 +150,46 @@ export const bakongClient = {
     if (result.errorCode === ERROR_TRANSACTION_FAILED || /failed/i.test(result.responseMessage)) {
       return { kind: 'failed', message: result.responseMessage }
     }
-    if (/request limit|limit .*exceeded|too many/i.test(result.responseMessage)) {
-      if (!bakongChecksPaused()) {
-        checksPausedUntil = nextCambodiaMidnight()
-        console.warn(`Bakong: ${result.responseMessage} Checks paused until ${new Date(checksPausedUntil).toISOString()}.`)
-      }
-      throw new BakongQuotaError()
-    }
-    if (result.errorCode === 6 || /unauthori[sz]ed|token/i.test(result.responseMessage)) {
-      throw new HttpError(502, 'Bakong rejected the API token. Renew BAKONG_API_TOKEN at https://api-bakong.nbc.gov.kh and restart the server.')
-    }
+    throwForCommonErrors(result)
     throw new HttpError(502, result.responseMessage || 'Bakong could not confirm this payment')
+  },
+
+  /**
+   * Looks up up to 50 KHQRs in ONE request (counts once against the daily cap). Only transfers
+   * Bakong reports with full details count as paid; everything else stays pending. Throws
+   * BakongBulkUnsupportedError when the answer is not understood, so callers fall back to
+   * single lookups.
+   */
+  async checkTransactionsByMd5List(md5s: string[], token: string): Promise<Map<string, TransactionLookup>> {
+    if (bakongChecksPaused()) throw new BakongQuotaError()
+    if (md5s.length === 0 || md5s.length > BAKONG_BULK_LIMIT) throw new Error(`Pass 1-${BAKONG_BULK_LIMIT} md5s`)
+    let result: Awaited<ReturnType<typeof post>>
+    try {
+      result = await post('check_transaction_by_md5_list', md5s, { token })
+    } catch (error) {
+      if (error instanceof HttpError && /HTTP 4\d\d|unexpected response/.test(error.message)) {
+        throw new BakongBulkUnsupportedError(error.message)
+      }
+      throw error
+    }
+    const lookups = new Map<string, TransactionLookup>(md5s.map((md5) => [md5.toLowerCase(), { kind: 'not_found' }]))
+    if (result.responseCode !== 0) {
+      throwForCommonErrors(result)
+      // Nothing found at all is reported as an error by some Bakong versions.
+      if (result.errorCode === ERROR_NOT_FOUND || /not found|could not be found/i.test(result.responseMessage)) return lookups
+      throw new BakongBulkUnsupportedError(result.responseMessage || `responseCode ${result.responseCode}`)
+    }
+    const items = z.array(bulkItemSchema).safeParse(result.data ?? [])
+    if (!items.success) throw new BakongBulkUnsupportedError('Unexpected check_transaction_by_md5_list response')
+    for (const item of items.data) {
+      const key = item.md5.toLowerCase()
+      if (!lookups.has(key)) continue
+      const transaction = transactionSchema.safeParse(item.data)
+      if (transaction.success && (!item.status || /success/i.test(item.status))) {
+        lookups.set(key, { kind: 'paid', transaction: transaction.data })
+      }
+    }
+    return lookups
   },
 
   /**

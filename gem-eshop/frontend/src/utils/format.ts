@@ -44,4 +44,8 @@ export const paymentMethodNames: Record<string, string> = {
   card: 'Card',
   telegram: 'Telegram',
   wallet: 'Wallet',
+  cash: 'Cash',
 }
+
+/** Invoice number printed on receipts and invoices: GC-000019. */
+export const invoiceNumber = (orderId: string) => `GC-${orderId.padStart(6, '0')}`

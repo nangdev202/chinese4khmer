@@ -232,6 +232,31 @@ export const paymentRepository = {
     return rows.map(toAttempt)
   },
 
+  /**
+   * Pending KHQR attempts of unpaid orders that Bakong can still be asked about, newest first.
+   * One batched Bakong request covers all of them.
+   */
+  async listOpenBakongAttempts(cutoff: Date, limit: number): Promise<PaymentAttempt[]> {
+    const pool = await getMySQLPool()
+    const [rows] = await pool.query<AttemptRow[]>(
+      `SELECT ${ATTEMPT_COLUMNS.split(', ').map((column) => `pt.${column}`).join(', ')}
+       FROM payment_transactions pt
+       JOIN orders o ON o.id = pt.orderId
+       WHERE pt.provider = 'Bakong' AND pt.status = 'Pending' AND pt.md5 IS NOT NULL
+         AND pt.expiresAt >= ? AND o.status = 'Awaiting payment'
+       ORDER BY pt.expiresAt DESC LIMIT ?`,
+      [cutoff, limit],
+    )
+    return rows.map(toAttempt)
+  },
+
+  /** Records that Bakong was asked about these attempts (written from the app clock). */
+  async touchAttempts(attemptIds: number[], at = new Date()) {
+    if (attemptIds.length === 0) return
+    const pool = await getMySQLPool()
+    await pool.query('UPDATE payment_transactions SET lastCheckedAt = ? WHERE id IN (?)', [at, attemptIds])
+  },
+
   /** Unpaid orders with at least one attempt worth re-checking with its provider. */
   async listOrdersWithOpenAttempts(cutoff: Date, limit: number): Promise<string[]> {
     const pool = await getMySQLPool()

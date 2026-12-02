@@ -11,7 +11,9 @@ import { telegramPayments, type TelegramUpdate } from '../services/payments/tele
 
 const orderId = z.string().regex(/^[1-9]\d{0,15}$/, 'Invalid order ID')
 const orderIdBody = z.object({ orderId })
-const statusBody = z.object({ orderId, manual: z.boolean().optional() })
+// manual: the customer tapped "Check payment status"; check: 'return' when they came back from
+// their banking app. Plain polls only read the order.
+const statusBody = z.object({ orderId, manual: z.boolean().optional(), check: z.enum(['manual', 'return']).optional() })
 const generateQrBody = z.object({ orderId, currency: z.enum(['USD', 'KHR']).default('USD') })
 
 export const paymentController = {
@@ -62,9 +64,9 @@ export const paymentController = {
 
   /** Status of any payment method; asks Bakong/Stripe about open attempts. */
   async checkStatus(req: Request, res: Response) {
-    const { orderId, manual } = statusBody.parse(req.body)
+    const { orderId, manual, check } = statusBody.parse(req.body)
     await orderService.findOwnedOrder(orderId, res.locals.user!.userId)
-    res.json(await paymentService.syncOrder(orderId, 'customer', { manual }))
+    res.json(await paymentService.syncOrder(orderId, 'customer', { check: check ?? (manual ? 'manual' : undefined) }))
   },
 
   /** Stripe webhook. Mounted with a raw body parser (signature verification needs the exact bytes). */

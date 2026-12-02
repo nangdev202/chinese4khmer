@@ -127,12 +127,12 @@ export function useBakongPayment(
     return () => window.clearInterval(interval)
   }, [qrActive])
 
-  const checkStatus = useCallback(async ({ silent = false } = {}) => {
+  const checkStatus = useCallback(async ({ silent = false, returned = false } = {}) => {
     if (checking.current) return
     checking.current = true
     if (!silent) update({ working: 'status', error: undefined })
     try {
-      const result = await paymentsApi.checkStatus(orderId, !silent)
+      const result = await paymentsApi.checkStatus(orderId, !silent ? 'manual' : returned ? 'return' : undefined)
       update({
         status: result.status,
         expired: result.expired,
@@ -192,9 +192,9 @@ export function useBakongPayment(
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void checkStatus({ silent: true })
     }, POLL_INTERVAL_MS)
-    // Check right away when the payer switches back from their banking app.
+    // Ask Bakong right away when the payer switches back from their banking app.
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void checkStatus({ silent: true })
+      if (document.visibilityState === 'visible') void checkStatus({ silent: true, returned: true })
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {

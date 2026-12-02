@@ -32,7 +32,7 @@ export function OrderPaymentPanel({
 }: OrderPaymentPanelProps) {
   const { t } = useLanguage()
   const config = usePaymentsConfig()
-  const [method, setMethod] = useState<PaymentMethod>(order.paymentMethod === 'wallet' ? 'khqr' : order.paymentMethod ?? 'khqr')
+  const [method, setMethod] = useState<PaymentMethod>(order.paymentMethod === 'wallet' || order.paymentMethod === 'cash' ? 'khqr' : order.paymentMethod ?? 'khqr')
 
   const enabled = (['khqr', 'card', 'telegram'] as const).filter((item) =>
     item === method || (config ? config.methods[item].enabled : item === 'khqr'))

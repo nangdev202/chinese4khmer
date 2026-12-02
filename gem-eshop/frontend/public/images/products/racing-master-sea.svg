@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#e0603a"/><stop offset=".5" stop-color="#1f3a52"/><stop offset="1" stop-color="#0f1720"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <g transform="translate(-20 36)">
+  <circle cx="488" cy="140" r="150" fill="#fff" fill-opacity=".06"/>
+  <circle cx="488" cy="140" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+  <g transform="translate(488 140)">
+    <path d="M-120 60h240" stroke="#fff" stroke-opacity=".25" stroke-width="4" stroke-dasharray="26 16"/>
+    <path d="M-60-60v120" stroke="#e8edf2" stroke-linecap="round" stroke-width="7"/>
+    <g transform="translate(-56 -58)">
+      <rect width="110" height="72" rx="4" fill="#fff"/>
+      <path d="M0 0h22v18H0Zm44 0h22v18H44Zm44 0h22v18H88ZM22 18h22v18H22Zm44 0h22v18H66ZM0 36h22v18H0Zm44 0h22v18H44Zm44 0h22v18H88ZM22 54h22v18H22Zm44 0h22v18H66Z" fill="#141b24"/>
+    </g>
+    <path d="M-110 20h60M-120 34h80M-100 48h50" stroke="#ffb067" stroke-linecap="round" stroke-width="6" stroke-opacity=".8"/>
+  </g>
+  </g>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="50" font-weight="800" letter-spacing="-2">RACING MASTER</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".75" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">SEA TOP-UP</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#ffb067"/>
+</svg>

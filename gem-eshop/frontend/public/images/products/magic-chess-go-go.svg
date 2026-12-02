@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#3fb6a8"/><stop offset=".5" stop-color="#463b8f"/><stop offset="1" stop-color="#1c1840"/></linearGradient></defs>
+  <rect width="640" height="420" fill="url(#bg)"/>
+  <g transform="translate(-20 36)">
+  <circle cx="488" cy="140" r="150" fill="#fff" fill-opacity=".06"/>
+  <circle cx="488" cy="140" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+  <g transform="translate(488 146)">
+    <ellipse cy="78" rx="70" ry="14" fill="#000" fill-opacity=".2"/>
+    <path d="M-46 72h92l-10-22h-72Z" fill="#f6e7b0"/>
+    <path d="M-30 50 0-40 30 50Z" fill="#f6e7b0"/>
+    <circle cy="-52" r="24" fill="#f6e7b0"/>
+    <path d="M-14-86h28M0-100v28" stroke="#f6e7b0" stroke-linecap="round" stroke-width="8"/>
+    <circle cx="-74" cy="-36" r="9" fill="#7ff0de" fill-opacity=".8"/><circle cx="78" cy="-6" r="6" fill="#ffd27a"/>
+  </g>
+  </g>
+  <text x="38" y="278" fill="#fff" font-family="Arial,sans-serif" font-size="54" font-weight="800" letter-spacing="-2">MAGIC CHESS</text>
+  <text x="42" y="324" fill="#fff" fill-opacity=".75" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">GO GO · DIAMONDS</text>
+  <rect x="42" y="352" width="92" height="4" rx="2" fill="#7ff0de"/>
+</svg>

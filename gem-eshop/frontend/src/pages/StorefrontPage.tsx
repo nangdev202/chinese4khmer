@@ -10,7 +10,7 @@ import { ToastMessage } from '../components/ui/ToastMessage'
 import { CategorySection } from '../components/sections/CategorySection'
 import { HowItWorksSection } from '../components/sections/HowItWorksSection'
 import { NewsletterSignup } from '../components/sections/NewsletterSignup'
-import { PopularTopupsSection } from '../components/sections/PopularTopupsSection'
+import { PopularProductsSection } from '../components/sections/PopularProductsSection'
 import { ProductCatalogue } from '../components/sections/ProductCatalogue'
 import { StoreHero } from '../components/sections/StoreHero'
 import type { CartItem, Category, Product, StoreCustomer } from '../types/store'
@@ -193,7 +193,7 @@ export function StorefrontPage({
     >
       <StoreHero onExplore={() => showProducts('All')} />
       <CategorySection onCategorySelect={showProducts} products={catalogProducts} />
-      <PopularTopupsSection
+      <PopularProductsSection
         products={catalogProducts}
         onCategorySelect={showProducts}
         onProductSelect={setSelectedProduct}

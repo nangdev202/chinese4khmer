@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, ChevronRight, ClipboardList, CreditCard, Heart, LifeBuoy, Package, Plus, ShoppingBag, UserRound, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -46,10 +46,6 @@ export function AccountDashboardPage({
   const paymentEnabled = (candidate: PaymentMethod) => candidate === 'khqr'
     ? paymentsConfig?.methods.khqr.enabled ?? true
     : Boolean(paymentsConfig?.methods[candidate].enabled)
-
-  useEffect(() => {
-    if (orders.some((order) => order.orderType === 'wallet_topup' && order.status === 'Paid')) reloadWallet()
-  }, [orders, reloadWallet])
 
   async function submitTopup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

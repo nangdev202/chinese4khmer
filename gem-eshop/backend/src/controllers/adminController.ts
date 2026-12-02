@@ -5,6 +5,8 @@ import { authService } from '../services/authService.js'
 import { orderService } from '../services/orderService.js'
 import { storeSettings } from '../services/storeSettings.js'
 import { statsRepository } from '../repositories/statsRepository.js'
+import { daySpan, reportRepository } from '../repositories/reportRepository.js'
+import { posService } from '../services/posService.js'
 import { supportService } from '../services/supportService.js'
 import { HttpError } from '../errors/httpError.js'
 import { sendCsv } from '../utils/csv.js'
@@ -49,7 +51,97 @@ function actor(res: Response) {
   return res.locals.user!.userId
 }
 
+const promotionId = z.string().trim().min(1).max(100)
+const optionalAmount = z.preprocess((value) => value === '' ? null : value, z.coerce.number().positive().max(1_000_000).nullable().optional())
+const optionalCount = z.preprocess((value) => value === '' ? null : value, z.coerce.number().int().positive().max(1_000_000).nullable().optional())
+const optionalDate = z.preprocess((value) => value === '' ? null : value, z.string().datetime({ offset: true }).nullable().optional())
+
+const promotionBody = z.object({
+  name: z.string().trim().min(2).max(100),
+  kind: z.enum(['automatic', 'code']),
+  code: z.preprocess((value) => typeof value === 'string' ? value.trim().toUpperCase() : value,
+    z.string().regex(/^[A-Z0-9_-]{3,30}$/, 'Codes are 3-30 letters, numbers, - or _').nullable().optional()),
+  type: z.enum(['percentage', 'fixed']),
+  value: z.coerce.number().positive().max(1_000_000),
+  scope: z.enum(['all', 'category', 'product']),
+  targets: z.array(z.string().trim().min(1).max(100)).max(500).default([]),
+  minOrderAmount: optionalAmount,
+  maxUses: optionalCount,
+  maxUsesPerCustomer: optionalCount,
+  isActive: z.boolean().default(true),
+  startsAt: optionalDate,
+  endsAt: optionalDate,
+}).superRefine((body, ctx) => {
+  if (body.kind === 'code' && !body.code) ctx.addIssue({ code: 'custom', path: ['code'], message: 'Enter the code customers will type' })
+  if (body.type === 'percentage' && body.value > 100) ctx.addIssue({ code: 'custom', path: ['value'], message: 'A percentage discount is at most 100' })
+  // Compare with a tolerance: 1.15 * 100 is 114.99999999999999 in floating point.
+  if (Math.abs(Math.round(body.value * 100) - body.value * 100) > 1e-6) {
+    ctx.addIssue({ code: 'custom', path: ['value'], message: body.type === 'fixed' ? 'Use whole cents' : 'Use at most 2 decimals' })
+  }
+  if (body.startsAt && body.endsAt && new Date(body.endsAt) <= new Date(body.startsAt)) {
+    ctx.addIssue({ code: 'custom', path: ['endsAt'], message: 'The end must be after the start' })
+  }
+})
+
+const reportDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid date')
+const reportQuery = z.object({
+  from: reportDay,
+  to: reportDay,
+  group: z.enum(['day', 'week', 'month']).optional(),
+}).superRefine((query, ctx) => {
+  if (query.to < query.from) ctx.addIssue({ code: 'custom', path: ['to'], message: 'The end date must be on or after the start date' })
+  else if (daySpan(query.from, query.to) > 3660) ctx.addIssue({ code: 'custom', path: ['from'], message: 'Reports cover at most 10 years' })
+  else if (query.group === 'day' && daySpan(query.from, query.to) > 400) {
+    ctx.addIssue({ code: 'custom', path: ['group'], message: 'Group by week or month for ranges over 400 days' })
+  }
+})
+
+const posItems = z.array(z.object({
+  productId: z.string().trim().min(1).max(100),
+  optionId: z.string().trim().min(1).max(100).optional(),
+  playerId: z.string().trim().max(100).optional(),
+})).min(1, 'Add at least one item').max(50)
+const posCode = z.preprocess((value) => typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : undefined, z.string().max(30).optional())
+const posEmail = z.preprocess((value) => typeof value === 'string' && value.trim() ? value.trim() : undefined, z.string().email('Enter a valid email or leave it empty').max(254).optional())
+
 export const adminController = {
+  /** POS: live prices for the register's ticket. */
+  async posQuote(req: Request, res: Response) {
+    const body = z.object({ items: posItems, promotionCode: posCode, email: posEmail }).parse(req.body)
+    res.json({ quote: await posService.quote(body.items, body.promotionCode, body.email) })
+  },
+
+  /** POS: ring up a counter sale (cash is paid at once; KHQR waits for the scan). */
+  async posSell(req: Request, res: Response) {
+    const body = z.object({
+      items: posItems,
+      promotionCode: posCode,
+      name: z.string().trim().max(100).optional(),
+      email: posEmail,
+      paymentMethod: z.enum(['cash', 'khqr']),
+      cashReceived: z.coerce.number().nonnegative().max(1_000_000).optional(),
+    }).parse(req.body)
+    res.status(201).json(await posService.sell({ ...body, staffUserId: actor(res) }))
+  },
+
+  async posKhqr(req: Request, res: Response) {
+    const { currency } = z.object({ currency: z.enum(['USD', 'KHR']).default('USD') }).parse(req.body ?? {})
+    res.json(await posService.khqr(idSchema.parse(req.params.orderId), currency))
+  },
+
+  async posCheck(req: Request, res: Response) {
+    const { now } = z.object({ now: z.boolean().optional() }).parse(req.body ?? {})
+    res.json(await posService.check(idSchema.parse(req.params.orderId), now))
+  },
+
+  /** Sales report for a date range; groups by day up to 2 months, then week, then month unless told. */
+  async report(req: Request, res: Response) {
+    const query = reportQuery.parse(req.query)
+    const span = daySpan(query.from, query.to)
+    const group = query.group ?? (span <= 62 ? 'day' : span <= 190 ? 'week' : 'month')
+    res.json({ report: await reportRepository.sales({ from: query.from, to: query.to, group }) })
+  },
+
   async dashboard(req: Request, res: Response) {
     const { days } = z.object({ days: z.coerce.number().int().min(7).max(90).default(30) }).parse(req.query)
     res.json(await adminService.dashboard(days))
@@ -59,8 +151,8 @@ export const adminController = {
     res.json(await adminService.balances())
   },
 
-  integrations(_req: Request, res: Response) {
-    res.json(adminService.integrations())
+  async integrations(_req: Request, res: Response) {
+    res.json(await adminService.integrations())
   },
 
   // --- Orders ----------------------------------------------------------------
@@ -207,8 +299,15 @@ export const adminController = {
       amount: z.number().min(-1_000_000).max(1_000_000)
         .refine((value) => value !== 0 && Math.round(value * 100) === value * 100, 'Use a non-zero amount in whole cents'),
       description: z.string().trim().min(3).max(255),
+      requestId: z.string().uuid(),
     }).parse(req.body)
-    res.json(await adminService.adjustWallet(idSchema.parse(req.params.userId), actor(res), body.amount, body.description))
+    res.json(await adminService.adjustWallet(
+      idSchema.parse(req.params.userId),
+      actor(res),
+      body.amount,
+      body.description,
+      body.requestId,
+    ))
   },
 
   // --- Support ---------------------------------------------------------------
@@ -320,59 +419,29 @@ export const adminController = {
 
   // --- Promotions ------------------------------------------------------------
   async listPromotions(req: Request, res: Response) {
-    const { q, isActive } = req.query
-    const promotions = await adminService.listPromotions({
-      q: q ? String(q) : undefined,
-      isActive: isActive === 'true' ? true : isActive === 'false' ? false : undefined,
-    })
-    res.json({ promotions })
+    const { q } = z.object({ q: searchText }).parse(req.query)
+    res.json({ promotions: await adminService.listPromotions({ q }) })
   },
 
   async promotion(req: Request, res: Response) {
-    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
-    res.json(await adminService.promotion(params.code))
+    res.json({ promotion: await adminService.promotion(promotionId.parse(req.params.promotionId)) })
   },
 
   async createPromotion(req: Request, res: Response) {
-    const body = z.object({
-      code: z.string().trim().min(1).max(50),
-      type: z.enum(['percentage', 'fixed']),
-      value: z.coerce.number().min(0).max(100),
-      minOrderAmount: z.coerce.number().optional().transform((v) => v ?? null),
-      maxUses: z.coerce.number().optional().transform((v) => v ?? null),
-      isActive: z.boolean().optional().default(true),
-    }).parse(req.body)
-    const promotion = await adminService.createPromotion(
-      body.code,
-      { type: body.type, value: body.value, minOrderAmount: body.minOrderAmount, maxUses: body.maxUses, isActive: body.isActive }
-    )
-    res.status(201).json({ promotion })
+    res.status(201).json({ promotion: await adminService.createPromotion(promotionBody.parse(req.body)) })
   },
 
   async updatePromotion(req: Request, res: Response) {
-    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
-    const body = z.object({
-      code: z.string().trim().optional(),
-      type: z.enum(['percentage', 'fixed']).optional(),
-      value: z.coerce.number().min(0).max(100).optional(),
-      minOrderAmount: z.coerce.number().optional().transform((v) => v ?? null),
-      maxUses: z.coerce.number().optional().transform((v) => v ?? null),
-      isActive: z.boolean().optional(),
-    }).parse(req.body)
-    const promotion = await adminService.updatePromotion(params.code, {
-      code: body.code,
-      type: body.type,
-      value: body.value,
-      minOrderAmount: body.minOrderAmount,
-      maxUses: body.maxUses,
-      isActive: body.isActive,
-    })
-    res.json({ promotion })
+    res.json({ promotion: await adminService.updatePromotion(promotionId.parse(req.params.promotionId), promotionBody.parse(req.body)) })
+  },
+
+  async setPromotionActive(req: Request, res: Response) {
+    const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body)
+    res.json({ promotion: await adminService.setPromotionActive(promotionId.parse(req.params.promotionId), isActive) })
   },
 
   async deletePromotion(req: Request, res: Response) {
-    const params = z.object({ code: z.string().trim().min(1) }).parse(req.params)
-    await adminService.deletePromotion(params.code)
+    await adminService.deletePromotion(promotionId.parse(req.params.promotionId))
     res.json({ ok: true })
   },
 

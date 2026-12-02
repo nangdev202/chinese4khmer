@@ -12,6 +12,8 @@ import { khqrPayments, SETTLEMENT_GRACE_MS } from './khqrPayments.js'
 import { stripePayments } from './stripePayments.js'
 import { telegramPayments } from './telegramPayments.js'
 import type { PaymentSyncResult } from './types.js'
+import { bakongChecker } from './bakongChecker.js'
+import type { CheckTrigger } from './bakongChecker.js'
 
 export { SETTLEMENT_GRACE_MS }
 
@@ -32,14 +34,15 @@ export const paymentService = {
   },
 
   /**
-   * Asks the providers about every open attempt of an order (KHQR via Bakong, cards via Stripe)
-   * and settles the order when one was paid. Telegram attempts are settled by bot updates, so
+   * Reports an order's payment status, asking Stripe about open card attempts and, when `check`
+   * says a person asked, Bakong about open KHQRs (see bakongChecker), and settles it if paid. Telegram attempts are settled by bot updates, so
    * for them this only reports the current status. Safe to call concurrently.
    */
   async syncOrder(
     orderId: string,
     source: 'customer' | 'reconciler' = 'customer',
-    options: { manual?: boolean } = {},
+    /** check: a person asked, so ask Bakong now. watch: a payment page or POS screen is open. */
+    options: { check?: CheckTrigger; watch?: boolean } = {},
   ): Promise<PaymentSyncResult> {
     const order = await orderRepository.findById(orderId)
     if (!order) throw new HttpError(404, 'Order not found')
@@ -50,16 +53,31 @@ export const paymentService = {
     const attempts = await paymentRepository.listOpenAttempts(orderId, new Date(Date.now() - SETTLEMENT_GRACE_MS))
     let attemptFailed = false
     let checksPaused = false
-    for (const [index, attempt] of attempts.entries()) {
-      const result = attempt.provider === 'Bakong'
-        // A customer pressing "Check status" may ask more often than automatic polling.
-        ? await khqrPayments.checkAttempt(attempt, source, options.manual ? { minIntervalSeconds: 5 } : {})
-        : await stripePayments.checkAttempt(attempt, source)
-      if (result.kind === 'paused') checksPaused = true
-      if (result.kind === 'paid') {
-        return { status: 'Paid', expired: false, paidAt: result.paidAt.toISOString() }
+
+    for (const attempt of attempts.filter((item) => item.provider === 'Stripe')) {
+      const result = await stripePayments.checkAttempt(attempt, source)
+      if (result.kind === 'paid') return { status: 'Paid', expired: false, paidAt: result.paidAt.toISOString() }
+    }
+
+    // KHQR: Bakong is asked by bakongChecker within the daily budget. Page polls only mark the
+    // order as watched; a person asking (or returning from the banking app) gets a check now.
+    const khqr = attempts.filter((item) => item.provider === 'Bakong')
+    if (khqr.length > 0) {
+      if (source === 'customer' || options.watch) bakongChecker.watch(orderId)
+      if (options.check) {
+        const results = await bakongChecker.checkNow(orderId, options.check, source)
+        if (results.some((result) => result.kind === 'paid')) {
+          const paid = await orderRepository.findById(orderId)
+          return { status: 'Paid', expired: false, paidAt: paid?.paidAt }
+        }
+        if (results[0]?.kind === 'failed' && khqr[0].method === 'khqr') attemptFailed = true
+        // A round that ran while this one waited may have settled the order.
+        const latest = await orderRepository.findById(orderId)
+        if (latest && latest.status !== 'Awaiting payment') {
+          return { status: latest.status as OrderStatus, expired: false, paidAt: latest.paidAt }
+        }
       }
-      if (result.kind === 'failed' && index === 0 && attempt.method === 'khqr') attemptFailed = true
+      checksPaused = await bakongChecker.paused()
     }
 
     const expiry = order.paymentExpiresAt ? Date.parse(order.paymentExpiresAt) : Number.NaN

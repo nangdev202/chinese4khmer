@@ -37,6 +37,7 @@ function ProfileForm() {
       </label>
       <label className="panel-field"><span>{t('email')}</span>
         <input autoComplete="email" className="panel-input" maxLength={254} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
+      </label>
       <label className="panel-field"><span>{t('street')}</span>
         <input autoComplete="street" className="panel-input" maxLength={100} onChange={(event) => setStreet(event.target.value)} value={street} />
       </label>
@@ -48,7 +49,6 @@ function ProfileForm() {
       </label>
       <label className="panel-field"><span>{t('country')}</span>
         <input autoComplete="country" className="panel-input" maxLength={50} onChange={(event) => setCountry(event.target.value)} value={country} />
-      </label>
       </label>
       <label className="panel-field"><span>{t('phone')}</span>
         <input autoComplete="tel" className="panel-input" maxLength={50} onChange={(event) => setPhone(event.target.value)} value={phone} />

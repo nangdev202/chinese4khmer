@@ -1,4 +1,6 @@
+import type { RowDataPacket } from 'mysql2/promise'
 import { env } from '../config/env.js'
+import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
 import { notificationRepository } from '../repositories/notificationRepository.js'
 import { productAdminRepository, type ProductInput } from '../repositories/productAdminRepository.js'
@@ -12,16 +14,17 @@ import { supportTicketRepository } from '../repositories/supportTicketRepository
 import { ALERT_EVENT_TYPES, alertEnabled } from './notifications/alertMessages.js'
 import { adminAlertsConfigured, queueAdminAlert } from './notifications/adminAlerts.js'
 import { kickNotifications } from './notifications/notificationDispatcher.js'
-import { bakongChecksResumeAt } from './payments/bakongClient.js'
+import { bakongChecker } from './payments/bakongChecker.js'
 import { khqrPayments } from './payments/khqrPayments.js'
 import { stripePayments } from './payments/stripePayments.js'
 import { telegramPayments } from './payments/telegramPayments.js'
 import type { PageRequest } from '../utils/validation.js'
 import { inventoryRepository, type StockMode } from '../repositories/inventoryRepository.js'
-import { promotionRepository } from '../repositories/promotionRepository.js'
+import { promotionRepository, type PromotionInput } from '../repositories/promotionRepository.js'
+import { invalidatePromotions } from './promotionService.js'
 import { walletRepository } from '../repositories/walletRepository.js'
 
-export type { AdminPromotion } from '../repositories/promotionRepository.js'
+export type { Promotion } from '../repositories/promotionRepository.js'
 
 /** Admin panel features that are not order-specific: dashboard, catalog, users, payments, alerts. */
 export const adminService = {
@@ -50,14 +53,17 @@ export const adminService = {
   },
 
   /** Which integrations are configured (never returns secrets). */
-  integrations() {
-    const resumeAt = bakongChecksResumeAt()
+  async integrations() {
+    const configured = khqrPayments.isConfigured()
+    const budget = configured ? await bakongChecker.budget() : undefined
     return {
       khqr: {
-        configured: khqrPayments.isConfigured(),
+        configured,
         merchantName: env.BAKONG_MERCHANT_NAME || undefined,
         currencies: env.BAKONG_PAYMENT_CURRENCIES,
-        checksPausedUntil: resumeAt?.toISOString(),
+        checksPausedUntil: budget?.exhausted ? budget.resetsAt : undefined,
+        // Today's Bakong API requests (Cambodia day) and how they are being paced.
+        checks: budget,
       },
       card: { configured: stripePayments.isConfigured(), webhook: Boolean(env.STRIPE_WEBHOOK_SECRET) },
       telegram: {
@@ -150,10 +156,10 @@ export const adminService = {
     return { user, orders: orders.items, wallet }
   },
 
-  async adjustWallet(id: string, actorUserId: string, amount: number, description: string) {
+  async adjustWallet(id: string, actorUserId: string, amount: number, description: string, requestId: string) {
     const user = await userRepository.findAdminView(id)
     if (!user) throw new HttpError(404, 'User not found')
-    const wallet = await walletRepository.adjust(id, actorUserId, amount, description)
+    const wallet = await walletRepository.adjust(id, actorUserId, amount, description, requestId)
     return { user, orders: (await orderRepository.search({ userId: id, page: 1, pageSize: 10 })).items, wallet }
   },
 
@@ -234,27 +240,66 @@ export const adminService = {
   },
 
   // --- Promotions ---
-  async listPromotions(filter: { q?: string; isActive?: boolean }) {
-    return await promotionRepository.search(filter)
+  listPromotions(filter: { q?: string }) {
+    return promotionRepository.search(filter)
   },
 
-  async promotion(code: string) {
-    const promotion = await promotionRepository.findByCode(code)
+  async promotion(id: string) {
+    const promotion = await promotionRepository.findById(id)
     if (!promotion) throw new HttpError(404, 'Promotion not found')
     return promotion
   },
 
-  async createPromotion(code: string, input: { type: 'percentage' | 'fixed'; value: number; minOrderAmount?: number | null; maxUses?: number | null; isActive?: boolean }) {
-    return await promotionRepository.create(code, input)
-  },
-
-  async updatePromotion(code: string, input: { code?: string; type?: 'percentage' | 'fixed'; value?: number; minOrderAmount?: number | null; maxUses?: number | null; isActive?: boolean }) {
-    const promotion = await promotionRepository.update(code, input)
-    if (!promotion) throw new HttpError(404, 'Promotion not found')
+  async createPromotion(input: PromotionInput) {
+    await assertPromotionTargets(input)
+    const promotion = await savingPromotion(() => promotionRepository.create(input))
+    invalidatePromotions()
     return promotion
   },
 
-  async deletePromotion(code: string) {
-    if (!await promotionRepository.delete(code)) throw new HttpError(404, 'Promotion not found')
+  async updatePromotion(id: string, input: PromotionInput) {
+    await assertPromotionTargets(input)
+    const promotion = await savingPromotion(() => promotionRepository.update(id, input))
+    if (!promotion) throw new HttpError(404, 'Promotion not found')
+    invalidatePromotions()
+    return promotion
+  },
+
+  async setPromotionActive(id: string, isActive: boolean) {
+    const promotion = await promotionRepository.setActive(id, isActive)
+    if (!promotion) throw new HttpError(404, 'Promotion not found')
+    invalidatePromotions()
+    return promotion
+  },
+
+  /** Used promotions are kept for order history; pause them instead. */
+  async deletePromotion(id: string) {
+    const promotion = await this.promotion(id)
+    if (promotion.uses > 0) throw new HttpError(409, 'This promotion has been used on orders. Pause it instead of deleting it.')
+    await promotionRepository.delete(id)
+    invalidatePromotions()
+  },
+}
+
+/** Category names and product ids must exist, so a typo cannot silently make a promotion apply to nothing. */
+async function assertPromotionTargets(input: PromotionInput) {
+  if (input.scope === 'all') return
+  if (!input.targets.length) throw new HttpError(400, input.scope === 'category' ? 'Choose at least one category' : 'Choose at least one product')
+  const pool = await getMySQLPool()
+  const [rows] = await pool.query<RowDataPacket[]>(
+    input.scope === 'category' ? 'SELECT name AS id FROM categories WHERE name IN (?)' : 'SELECT id FROM products WHERE id IN (?)',
+    [input.targets],
+  )
+  const found = new Set(rows.map((row) => String(row.id)))
+  const missing = input.targets.filter((target) => !found.has(target))
+  if (missing.length) throw new HttpError(400, `Unknown ${input.scope === 'category' ? 'category' : 'product'}: ${missing.slice(0, 3).join(', ')}`)
+}
+
+async function savingPromotion<T>(save: () => Promise<T>) {
+  try {
+    return await save()
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new HttpError(409, 'Another promotion already uses this code')
+    throw error
   }
 }

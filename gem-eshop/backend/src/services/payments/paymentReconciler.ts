@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js'
 import { paymentRepository } from '../../repositories/paymentRepository.js'
-import { bakongChecksPaused } from './bakongClient.js'
+import { startBakongChecker } from './bakongChecker.js'
 import { isBakongConfigured } from './khqrPayments.js'
 import { paymentService, SETTLEMENT_GRACE_MS } from './paymentService.js'
 import { stripePayments } from './stripePayments.js'
@@ -9,7 +9,7 @@ import { telegramPayments } from './telegramPayments.js'
 const ORDERS_PER_TICK = 25
 
 /**
- * Periodically re-checks unpaid payments with their providers (Bakong KHQR, Stripe) and closes
+ * Periodically re-checks unpaid card payments with Stripe, starts the Bakong KHQR checker, and closes
  * expired attempts, so an order is marked paid even when the customer closes the page right after
  * paying. Returns a function that stops the loop.
  */
@@ -32,7 +32,6 @@ export function startPaymentReconciler() {
       const cutoff = new Date(Date.now() - SETTLEMENT_GRACE_MS)
       await paymentRepository.expireStaleAttempts(cutoff)
       const orderIds = await paymentRepository.listOrdersWithOpenAttempts(cutoff, ORDERS_PER_TICK)
-      if (bakongChecksPaused() && !stripePayments.isConfigured()) return
       for (const orderId of orderIds) {
         try {
           const result = await paymentService.syncOrder(orderId, 'reconciler')
@@ -50,6 +49,11 @@ export function startPaymentReconciler() {
 
   const timer = setInterval(() => void tick(), intervalMs)
   timer.unref()
+  // KHQR checks have their own budget-aware loop; this one closes expired attempts and polls Stripe.
+  const stopBakong = startBakongChecker()
   console.log(`Payment reconciler running every ${env.BAKONG_RECONCILE_INTERVAL_SECONDS}s`)
-  return () => clearInterval(timer)
+  return () => {
+    clearInterval(timer)
+    stopBakong()
+  }
 }
