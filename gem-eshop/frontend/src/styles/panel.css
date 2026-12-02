@@ -5050,3 +5050,195 @@ td.panel-row-actions .promo-switch { margin-right: 4px; }
 
 /* POS "Check now" spinner. */
 .panel-button svg.is-spinning { animation: panel-spin 0.8s linear infinite; }
+
+/* ---------- Promotions list ---------- */
+.promo-table { table-layout: auto; }
+.panel-shell-admin .promo-table td { vertical-align: middle; padding-block: 14px; }
+.promo-table .promo-col-main { min-width: 240px; }
+.promo-table th.promo-col-actions { width: 1%; }
+.promo-row.is-ended { background: #fbfbf9; }
+.promo-row.is-ended .promo-name,
+.promo-row.is-ended .promo-discount { color: #8a948c; }
+.promo-row.is-paused .promo-kind { filter: grayscale(0.7); opacity: 0.7; }
+
+.promo-name { font-weight: 650; }
+.promo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: #879188; font-size: var(--text-label); }
+.promo-auto {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f6e6;
+  color: #4d6a12;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+.promo-code-copy { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; line-height: 1.5; }
+.promo-code-copy svg { color: #98a199; }
+.promo-code-copy:hover { border-color: #527b35; }
+.promo-code-copy.is-copied { border-style: solid; border-color: #527b35; background: #f1f8e8; }
+.promo-code-copy.is-copied svg { color: #527b35; }
+
+.promo-discount { display: block; color: #1f2d24; font-size: 1rem; font-weight: 750; white-space: nowrap; }
+.panel-shell-admin .promo-table td small.promo-sub { margin-top: 4px; white-space: normal; }
+.promo-relative { color: #a0a8a1; }
+
+.promo-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 10px;
+  border: 1px solid #e6ebe5;
+  border-radius: 999px;
+  background: #fafbf9;
+  color: #3a4a3f;
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.promo-scope span { overflow: hidden; text-overflow: ellipsis; }
+.promo-scope svg { flex: none; color: #7c8a80; }
+.promo-scope.is-all { border-color: #e1ecd2; background: #f5f9ee; }
+
+.promo-usage { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.panel-shell-admin .promo-usage b { font-size: 1rem; }
+.panel-shell-admin .promo-table td small.promo-sub.promo-given { white-space: nowrap; }
+.promo-usage span { color: #879188; font-size: var(--text-label); }
+.promo-meter { display: block; width: 110px; height: 5px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: #edf0ec; }
+.promo-meter span { display: block; height: 100%; border-radius: inherit; background: #527b35; }
+.promo-meter span.is-high { background: #c2573c; }
+
+.promo-actions { display: inline-flex; align-items: center; gap: 6px; }
+.promo-toggle {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d5dbd4;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.promo-toggle > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform 0.18s ease;
+}
+.promo-toggle[aria-checked='true'] { background: #527b35; }
+.promo-toggle[aria-checked='true'] > span { transform: translateX(16px); }
+.promo-toggle:disabled { cursor: not-allowed; opacity: 0.45; }
+.promo-toggle:focus-visible { outline: 2px solid #91b85b; outline-offset: 2px; }
+.promo-delete:not(:disabled):hover { border-color: #f0c9c4; background: #fdf1ef; color: #b4312f; }
+
+/* Phones: each promotion is a card instead of a sideways-scrolling row. */
+@media (max-width: 760px) {
+  .promo-table thead { display: none; }
+  .panel-shell-admin .promo-table, .promo-table tbody { display: block; width: 100%; min-width: 0; }
+  .panel-shell-admin .promo-table tr.promo-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 14px;
+    padding: 14px;
+    border-bottom: 1px solid #edf0ec;
+  }
+  .panel-shell-admin .promo-table tr.promo-row > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    min-width: 0;
+  }
+  .promo-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: #98a199;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .promo-table .promo-col-main { grid-column: 1 / -1; min-width: 0; }
+  .promo-table td.promo-col-actions {
+    grid-column: 1 / -1;
+    padding-top: 10px !important;
+    border-top: 1px dashed #e6ebe5 !important;
+  }
+  .promo-table .promo-actions { display: flex; width: 100%; }
+  .promo-table .promo-toggle { margin-right: auto; }
+  .promo-scope { max-width: 100%; }
+}
+
+/* ---------- Sidebar sections ---------- */
+/* Only the menu scrolls; search stays on top and the user/footer stays pinned at the bottom. */
+@media (min-width: 861px) {
+  .panel-sidebar { overflow: hidden; }
+  .panel-sidebar-body { min-height: 0; }
+  .panel-nav-scroll {
+    flex: 1;
+    min-height: 0;
+    margin: 0 -6px;
+    padding: 0 6px 8px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 18%) transparent;
+  }
+}
+.panel-nav-scroll { display: flex; flex-direction: column; }
+.panel-nav-group { margin-top: 14px; }
+.panel-nav-group-head {
+  display: flex;
+  width: 100%;
+  min-height: 26px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--panel-muted);
+  font: inherit;
+  font-size: var(--text-micro);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.panel-nav-group-head > span { flex: 1; }
+.panel-nav-group-head:hover:not(:disabled) { color: inherit; }
+.panel-nav-group-head:disabled { cursor: default; }
+.panel-nav-group-head:focus-visible { outline: 2px solid var(--panel-accent, #91b85b); outline-offset: 1px; }
+.panel-nav-group-chevron { flex: none; opacity: 0.55; transition: transform 160ms ease, opacity 160ms ease; }
+.panel-nav-group-head:disabled .panel-nav-group-chevron { opacity: 0.2; }
+.panel-nav-group.is-collapsed .panel-nav-group-chevron { transform: rotate(-90deg); }
+.panel-nav-group-head .panel-nav-badge { padding: 0 6px; font-size: 0.68rem; letter-spacing: 0; }
+
+/* Admin: sections divided by a hairline; slightly tighter rows so everything fits on a laptop. */
+.panel-shell-admin .panel-nav-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 7%); }
+.panel-shell-admin .panel-nav-group-head { color: #7f9286; }
+.panel-shell-admin .panel-nav-group-head:hover:not(:disabled) { background: rgb(255 255 255 / 5%); color: #dfe8e2; }
+.panel-shell-admin .panel-nav { gap: 2px; }
+.panel-shell-admin .panel-nav-link { min-height: 36px; }
+.panel-shell-admin .panel-nav-group-head { min-height: 24px; margin-bottom: 2px; }
+.panel-shell-admin .panel-sidebar-top { padding-bottom: 16px; }
+.panel-shell-admin .panel-search-trigger { margin-bottom: 10px; }
+/* Fade hints that the menu scrolls. */
+@media (min-width: 861px) {
+  .panel-shell-admin .panel-nav-scroll {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+    scroll-padding-block: 28px;
+  }
+  .panel-shell-admin .panel-sidebar-footer { padding-top: 10px; }
+  .panel-shell-admin .panel-user { padding-top: 0; }
+}
+.panel-user-actions { display: inline-flex; gap: 4px; margin-left: auto; }

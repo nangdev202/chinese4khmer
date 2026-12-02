@@ -10,7 +10,7 @@ import { posService } from '../services/posService.js'
 import { supportService } from '../services/supportService.js'
 import { HttpError } from '../errors/httpError.js'
 import { sendCsv } from '../utils/csv.js'
-import { idSchema, pageQuery, searchText } from '../utils/validation.js'
+import { idSchema, pageQuery, searchText, isWholeCents, toCents } from '../utils/validation.js'
 
 const orderStatus = z.enum(['Awaiting payment', 'Paid', 'Failed'])
 const orderPaymentMethod = z.enum(['khqr', 'card', 'telegram', 'wallet'])
@@ -297,7 +297,8 @@ export const adminController = {
   async adjustWallet(req: Request, res: Response) {
     const body = z.object({
       amount: z.number().min(-1_000_000).max(1_000_000)
-        .refine((value) => value !== 0 && Math.round(value * 100) === value * 100, 'Use a non-zero amount in whole cents'),
+        .refine((value) => value !== 0 && isWholeCents(value), 'Use a non-zero amount in whole cents')
+        .transform(toCents),
       description: z.string().trim().min(3).max(255),
       requestId: z.string().uuid(),
     }).parse(req.body)

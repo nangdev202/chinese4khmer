@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js'
+import { orderRepository } from '../../repositories/orderRepository.js'
 import { paymentRepository } from '../../repositories/paymentRepository.js'
 import { startBakongChecker } from './bakongChecker.js'
 import { isBakongConfigured } from './khqrPayments.js'
@@ -31,6 +32,10 @@ export function startPaymentReconciler() {
     try {
       const cutoff = new Date(Date.now() - SETTLEMENT_GRACE_MS)
       await paymentRepository.expireStaleAttempts(cutoff)
+      if (env.ORDER_UNPAID_CANCEL_HOURS > 0) {
+        const closed = await orderRepository.cancelUnpaid(env.ORDER_UNPAID_CANCEL_HOURS)
+        if (closed.length > 0) console.log(`Closed ${closed.length} unpaid order(s) after ${env.ORDER_UNPAID_CANCEL_HOURS}h: #${closed.join(', #')}`)
+      }
       const orderIds = await paymentRepository.listOrdersWithOpenAttempts(cutoff, ORDERS_PER_TICK)
       for (const orderId of orderIds) {
         try {

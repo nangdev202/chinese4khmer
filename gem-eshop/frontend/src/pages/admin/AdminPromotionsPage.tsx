@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { BadgePercent, CalendarClock, Check, Copy, Pencil, Plus, Sparkles, Tag, Ticket, Trash2, Wand2 } from 'lucide-react'
+import { BadgePercent, CalendarClock, Check, Copy, FolderOpen, Package, Pencil, Plus, Sparkles, Store, Tag, Ticket, Trash2, Wand2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { adminApi, catalogApi } from '../../api'
 import { FilterBar } from '../../components/panel/FilterBar'
@@ -53,6 +53,144 @@ function conditionsText(promotion: Pick<Promotion, 'minOrderAmount' | 'maxUses' 
 function whereText(promotion: Pick<Promotion, 'kind' | 'minOrderAmount'>) {
   if (promotion.kind === 'code') return 'Entered at checkout'
   return promotion.minOrderAmount ? 'Applied at checkout' : 'Sale price in the store'
+}
+
+const SCOPE_ICON = { all: Store, category: FolderOpen, product: Package } as const
+
+/** "Dec 25, 10:32 PM" (year only when it is not this year). */
+function shortDate(value: string) {
+  const date = new Date(value)
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+/** "in 3 days", "in 5 h", "2 days ago". */
+function relative(value: string, now: number) {
+  const diff = new Date(value).getTime() - now
+  const abs = Math.abs(diff)
+  const text = abs >= 86_400_000 ? `${Math.round(abs / 86_400_000)} day${Math.round(abs / 86_400_000) === 1 ? '' : 's'}`
+    : abs >= 3_600_000 ? `${Math.round(abs / 3_600_000)} h`
+      : `${Math.max(1, Math.round(abs / 60_000))} min`
+  return diff >= 0 ? `in ${text}` : `${text} ago`
+}
+
+function CopyCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1400)
+    } catch {
+      // Clipboard blocked: the code is still visible to copy by hand.
+    }
+  }
+  return (
+    <button className={`promo-code promo-code-copy${copied ? ' is-copied' : ''}`} onClick={() => void copy()} title="Copy code" type="button">
+      {code}
+      {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+    </button>
+  )
+}
+
+function PromotionRow({ promotion, now, productNames, busy, onToggle, onDelete }: {
+  promotion: Promotion
+  now: number
+  productNames: Map<string, string>
+  busy: boolean
+  onToggle: () => void
+  onDelete: () => void
+}) {
+  const phase = phaseOf(promotion, now)
+  const ScopeIcon = SCOPE_ICON[promotion.scope]
+  const conditions = conditionsText(promotion)
+  const limit = promotion.maxUses
+  const usedShare = limit ? Math.min(100, (promotion.uses / limit) * 100) : 0
+  const schedule = phase === 'scheduled'
+    ? { label: 'Starts', at: promotion.startsAt }
+    : promotion.endsAt ? { label: phase === 'ended' ? 'Ended' : 'Ends', at: promotion.endsAt } : undefined
+
+  return (
+    <tr className={`promo-row is-${phase}`}>
+      <td className="promo-col-main">
+        <span className="promo-cell">
+          <span className={`promo-kind is-${promotion.kind}`} aria-hidden="true">
+            {promotion.kind === 'code' ? <Ticket size={16} /> : <Sparkles size={16} />}
+          </span>
+          <span className="promo-cell-text">
+            <Link className="panel-row-link promo-name" to={`/admin/promotions/${promotion.id}`}>{promotion.name}</Link>
+            <span className="promo-meta">
+              {promotion.code ? <CopyCode code={promotion.code} /> : <span className="promo-auto">Automatic</span>}
+              <span>{whereText(promotion)}</span>
+            </span>
+          </span>
+        </span>
+      </td>
+      <td data-label="Discount">
+        <span className="promo-discount">{discountText(promotion)}</span>
+        {conditions && <small className="promo-sub">{conditions}</small>}
+      </td>
+      <td data-label="Applies to">
+        <span className={`promo-scope is-${promotion.scope}`} title={scopeText(promotion, productNames)}>
+          <ScopeIcon size={13} aria-hidden="true" />
+          <span>{scopeText(promotion, productNames)}</span>
+        </span>
+      </td>
+      <td data-label="Schedule">
+        <StatusBadge label={PHASE_BADGE[phase].label} status={phase} tone={PHASE_BADGE[phase].tone} />
+        <small className="promo-sub">
+          {schedule
+            ? <>{schedule.label} <time dateTime={schedule.at} title={formatDateTime(schedule.at)}>{shortDate(schedule.at)}</time>
+                {phase !== 'ended' && <span className="promo-relative"> · {relative(schedule.at, now)}</span>}</>
+            : 'No end date'}
+        </small>
+      </td>
+      <td data-label="Usage">
+        <span className="promo-usage">
+          <b>{promotion.uses.toLocaleString('en-US')}</b>
+          <span>{limit ? `/ ${limit.toLocaleString('en-US')} uses` : promotion.uses === 1 ? 'use' : 'uses'}</span>
+        </span>
+        {limit ? (
+          <span className="promo-meter" role="img" aria-label={`${promotion.uses} of ${limit} uses`}>
+            <span className={usedShare >= 90 ? 'is-high' : undefined} style={{ width: `${usedShare}%` }} />
+          </span>
+        ) : null}
+        {promotion.discountGiven > 0 && <small className="promo-sub promo-given">{formatAmount(promotion.discountGiven)} given</small>}
+      </td>
+      <td className="promo-col-actions">
+        <span className="promo-actions">
+          <button
+            aria-checked={promotion.isActive}
+            aria-label={`${promotion.isActive ? 'Pause' : 'Switch on'} ${promotion.name}`}
+            className="promo-toggle"
+            disabled={busy || phase === 'ended'}
+            onClick={onToggle}
+            role="switch"
+            title={phase === 'ended' ? 'Ended' : promotion.isActive ? 'On: click to pause' : 'Off: click to switch on'}
+            type="button"
+          >
+            <span aria-hidden="true" />
+          </button>
+          <Link aria-label={`Edit ${promotion.name}`} className="panel-icon-button" title="Edit" to={`/admin/promotions/${promotion.id}`}><Pencil size={15} /></Link>
+          <button
+            aria-label={`Delete ${promotion.name}`}
+            className="panel-icon-button promo-delete"
+            disabled={busy || promotion.uses > 0}
+            onClick={onDelete}
+            title={promotion.uses > 0 ? 'Used on orders: pause it instead' : 'Delete'}
+            type="button"
+          >
+            <Trash2 size={15} />
+          </button>
+        </span>
+      </td>
+    </tr>
+  )
 }
 
 const FILTERS = ['q', 'phase'] as const
@@ -133,73 +271,29 @@ export function AdminPromotionsPage() {
         <section className="panel-card panel-card-flush">
           {visible.length ? (
             <div className="panel-table-wrap">
-              <table className="panel-table">
+              <table className="panel-table promo-table">
                 <thead>
                   <tr>
-                    <th>Promotion</th><th>Discount</th><th>Applies to</th><th>Status</th><th className="num">Used</th><th aria-label="Actions" />
+                    <th>Promotion</th>
+                    <th>Discount</th>
+                    <th>Applies to</th>
+                    <th>Schedule</th>
+                    <th>Usage</th>
+                    <th className="promo-col-actions"><span className="sr-only">On / actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((promotion) => {
-                    const phase = phaseOf(promotion, now)
-                    return (
-                      <tr key={promotion.id}>
-                        <td>
-                          <span className="promo-cell">
-                            <span className={`promo-kind is-${promotion.kind}`} aria-hidden="true">
-                              {promotion.kind === 'code' ? <Ticket size={16} /> : <Sparkles size={16} />}
-                            </span>
-                            <span className="promo-cell-text">
-                              <Link className="panel-row-link" to={`/admin/promotions/${promotion.id}`}>{promotion.name}</Link>
-                              <small>
-                                {promotion.code ? <code className="promo-code">{promotion.code}</code> : 'Automatic'}
-                                {' · '}{whereText(promotion)}
-                              </small>
-                            </span>
-                          </span>
-                        </td>
-                        <td>
-                          <b>{discountText(promotion)}</b>
-                          {conditionsText(promotion) && <small>{conditionsText(promotion)}</small>}
-                        </td>
-                        <td>{scopeText(promotion, productNames)}</td>
-                        <td>
-                          <StatusBadge label={PHASE_BADGE[phase].label} status={phase} tone={PHASE_BADGE[phase].tone} />
-                          <small>
-                            {phase === 'scheduled' ? `Starts ${formatDateTime(promotion.startsAt)}`
-                              : promotion.endsAt ? `${phase === 'ended' ? 'Ended' : 'Ends'} ${formatDateTime(promotion.endsAt)}` : 'No end date'}
-                          </small>
-                        </td>
-                        <td className="num">
-                          {promotion.uses.toLocaleString('en-US')}
-                          {promotion.discountGiven > 0 && <small>{formatAmount(promotion.discountGiven)} off</small>}
-                        </td>
-                        <td className="panel-row-actions">
-                          <label className="panel-switch promo-switch" title={promotion.isActive ? 'Pause' : 'Switch on'}>
-                            <input
-                              aria-label={`${promotion.isActive ? 'Pause' : 'Switch on'} ${promotion.name}`}
-                              checked={promotion.isActive}
-                              disabled={action.pending || phase === 'ended'}
-                              onChange={() => void toggle(promotion)}
-                              type="checkbox"
-                            />
-                            <span />
-                          </label>
-                          <Link aria-label={`Edit ${promotion.name}`} className="panel-icon-button" to={`/admin/promotions/${promotion.id}`}><Pencil size={15} /></Link>
-                          <button
-                            aria-label={`Delete ${promotion.name}`}
-                            className="panel-icon-button"
-                            disabled={action.pending || promotion.uses > 0}
-                            onClick={() => void remove(promotion)}
-                            title={promotion.uses > 0 ? 'Used on orders: pause it instead' : 'Delete'}
-                            type="button"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
+                  {visible.map((promotion) => (
+                    <PromotionRow
+                      busy={action.pending}
+                      key={promotion.id}
+                      now={now}
+                      onDelete={() => void remove(promotion)}
+                      onToggle={() => void toggle(promotion)}
+                      productNames={productNames}
+                      promotion={promotion}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>

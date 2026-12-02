@@ -45,3 +45,9 @@ export function iso(value: Date | string | null | undefined) {
 export function isDuplicateKey(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY'
 }
+
+/** True when `value` has at most 2 decimals. Floats make 10.15 * 100 = 1014.9999…, so exact equality is wrong. */
+export const isWholeCents = (value: number) => Number.isFinite(value) && Math.abs(Math.round(value * 100) - value * 100) < 1e-6
+
+/** Rounds to cents (removes float noise such as 10.149999999). */
+export const toCents = (value: number) => Math.round(value * 100) / 100

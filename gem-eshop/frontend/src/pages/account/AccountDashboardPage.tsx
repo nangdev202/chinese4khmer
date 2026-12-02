@@ -11,7 +11,7 @@ import { useAction, useAsync } from '../../hooks/useAsync'
 import { useLanguage } from '../../i18n'
 import type { PaymentMethod, StoreOrder } from '../../types/store'
 import { formatDateTime, timeAgo } from '../../utils/format'
-import { formatPrice } from '../../utils/formatPrice'
+import { formatPrice, isWholeCents } from '../../utils/formatPrice'
 import { orderStatusKey, ticketStatusKey } from './accountLabels'
 import { usePaymentsConfig } from '../../hooks/usePaymentsConfig'
 
@@ -50,7 +50,7 @@ export function AccountDashboardPage({
   async function submitTopup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const parsedAmount = Number(amount)
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > 500 || Math.round(parsedAmount * 100) !== parsedAmount * 100) {
+    if (!isWholeCents(parsedAmount) || parsedAmount < 1 || parsedAmount > 500) {
       topupAction.setError(t('walletTopupBounds'))
       return
     }

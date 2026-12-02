@@ -37,3 +37,6 @@ export function estimateRiel(usdAmount: number, khrPerUsd: number, rounding: num
   const riel = Math.round(usdAmount * khrPerUsd)
   return Math.ceil(riel / rounding) * rounding
 }
+
+/** True when `value` has at most 2 decimals. Floats make 10.15 * 100 = 1014.9999…, so exact equality is wrong. */
+export const isWholeCents = (value: number) => Number.isFinite(value) && Math.abs(Math.round(value * 100) - value * 100) < 1e-6

@@ -81,6 +81,9 @@ const envSchema = z.object({
   BAKONG_RECONCILE_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
   // Bakong caps API checks per token per day (100 for most accounts). The server batches every open
   // QR into one request and paces requests across the Cambodian day so the cap is never hit early.
+  // Unpaid orders with no open payment attempt are marked Failed this many hours after they were
+  // placed, which frees the coupon uses they hold. The customer can still retry payment. 0 disables.
+  ORDER_UNPAID_CANCEL_HOURS: z.coerce.number().int().min(0).max(24 * 90).default(24),
   BAKONG_DAILY_REQUEST_LIMIT: z.coerce.number().int().min(10).max(100_000).default(100),
   // Fastest background re-check of one QR while its customer is watching (when budget allows).
   BAKONG_MIN_CHECK_INTERVAL_SECONDS: z.coerce.number().int().min(5).max(600).default(30),

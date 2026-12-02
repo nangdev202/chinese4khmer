@@ -96,31 +96,45 @@ export function AdminLayout() {
       )}
       footer={customer && (
         <>
-          <Link className="panel-nav-link" to="/"><Store aria-hidden size={17} /><span>View store</span></Link>
           <div className="panel-user">
             <span className="panel-avatar" aria-hidden="true">{customer.name.slice(0, 1).toUpperCase()}</span>
             <span><b>{customer.name}</b><small>{customer.email}</small></span>
-            <button aria-label="Sign out" className="panel-icon-button" onClick={() => void logout()} title="Sign out" type="button">
-              <LogOut size={16} />
-            </button>
+            <span className="panel-user-actions">
+              <Link aria-label="View store" className="panel-icon-button" title="View store" to="/"><Store size={16} /></Link>
+              <button aria-label="Sign out" className="panel-icon-button" onClick={() => void logout()} title="Sign out" type="button">
+                <LogOut size={16} />
+              </button>
+            </span>
           </div>
         </>
       )}
       gate={gate}
       nav={isAdmin ? [
-        { to: '/admin', label: 'Dashboard', icon: BarChart3, end: true },
-        { to: '/admin/pos', label: 'Point of sale', icon: Calculator },
-        { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
-        { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
-        { to: '/admin/fulfillment', label: 'Fulfillment', icon: PackageCheck, badge: badges.deliveries },
-        { to: '/admin/products', label: 'Products', icon: Package },
-        { to: '/admin/inventory', label: 'Inventory', icon: Boxes, badge: badges.stock },
-        { to: '/admin/promotions', label: 'Promotions', icon: BadgePercent },
-        { to: '/admin/customers', label: 'Customers', icon: Users },
-        { to: '/admin/support', label: 'Support', icon: LifeBuoy, badge: badges.tickets },
-        { to: '/admin/payments', label: 'Payments', icon: CreditCard },
-        { to: '/admin/activity', label: 'Activity log', icon: Activity },
-        { to: '/admin/settings', label: 'Settings & alerts', icon: Settings },
+        { id: 'home', items: [
+          { to: '/admin', label: 'Dashboard', icon: BarChart3, end: true },
+        ] },
+        { id: 'sales', label: 'Sales', items: [
+          { to: '/admin/pos', label: 'Point of sale', icon: Calculator },
+          { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+          { to: '/admin/fulfillment', label: 'Fulfillment', icon: PackageCheck, badge: badges.deliveries },
+          { to: '/admin/payments', label: 'Payments', icon: CreditCard },
+        ] },
+        { id: 'catalog', label: 'Catalog', items: [
+          { to: '/admin/products', label: 'Products', icon: Package },
+          { to: '/admin/inventory', label: 'Inventory', icon: Boxes, badge: badges.stock },
+          { to: '/admin/promotions', label: 'Promotions', icon: BadgePercent },
+        ] },
+        { id: 'customers', label: 'Customers', items: [
+          { to: '/admin/customers', label: 'Customers', icon: Users },
+          { to: '/admin/support', label: 'Support', icon: LifeBuoy, badge: badges.tickets },
+        ] },
+        { id: 'insights', label: 'Insights', items: [
+          { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
+          { to: '/admin/activity', label: 'Activity log', icon: Activity },
+        ] },
+        { id: 'system', label: 'System', items: [
+          { to: '/admin/settings', label: 'Settings & alerts', icon: Settings },
+        ] },
       ] : []}
       title="Admin panel"
       variant="admin"

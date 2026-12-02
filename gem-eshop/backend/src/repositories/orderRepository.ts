@@ -2,6 +2,7 @@ import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
 import { recordOrderEvent } from '../services/orderEvents.js'
+import { orderEventRepository } from './orderEventRepository.js'
 import { assertTransition } from '../services/orderStatus.js'
 import type { OrderPaymentMethod, OrderStatus, PaymentMethod } from '../types/payments.js'
 import { iso, orderBy, pageWindow, type PageRequest, type Paged } from '../utils/validation.js'
@@ -354,6 +355,43 @@ export const orderRepository = {
       const [rows] = await connection.execute<OrderRow[]>('SELECT * FROM orders WHERE id = ?', [numericOrderId])
       await connection.commit()
       return rows[0] ? toOrder(rows[0]) : undefined
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
+  /**
+   * Marks unpaid orders placed more than `hours` ago as Failed when no payment attempt is still
+   * open, so they stop holding coupon uses. Recorded on the order timeline without an admin alert.
+   * The customer can still retry payment (Failed → Awaiting payment). Returns the closed order IDs.
+   */
+  async cancelUnpaid(hours: number, limit = 100) {
+    const connection = await (await getMySQLPool()).getConnection()
+    try {
+      await connection.beginTransaction()
+      const [rows] = await connection.execute<Array<RowDataPacket & { id: number; paymentMethod: string | null }>>(
+        `SELECT o.id, o.paymentMethod FROM orders o
+         WHERE o.status = 'Awaiting payment' AND o.createdAt < NOW() - INTERVAL ${Math.floor(hours)} HOUR
+           AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.orderId = o.id AND pt.status = 'Pending')
+         ORDER BY o.id LIMIT ${Math.floor(limit)} FOR UPDATE`,
+      )
+      for (const row of rows) {
+        await connection.execute("UPDATE orders SET status = 'Failed' WHERE id = ? AND status = 'Awaiting payment'", [row.id])
+        await orderEventRepository.insert(connection, {
+          orderId: row.id,
+          type: 'order.status_changed',
+          fromStatus: 'Awaiting payment',
+          toStatus: 'Failed',
+          paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? null,
+          source: 'system',
+          message: `Not paid within ${hours} hours; closed automatically. The customer can still retry payment.`,
+        })
+      }
+      await connection.commit()
+      return rows.map((row) => String(row.id))
     } catch (error) {
       await connection.rollback()
       throw error

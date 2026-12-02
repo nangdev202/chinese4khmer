@@ -274,6 +274,12 @@ export const paymentRepository = {
   /** Closes attempts that expired before `cutoff` unpaid, recording a payment.expired event for each. */
   async expireStaleAttempts(cutoff: Date) {
     return inTransaction(async (connection) => {
+      // Attempts from before expiry times were stored can never be checked or expire: close them a
+      // day on, quietly (no event or alert for these legacy rows).
+      await connection.execute(
+        `UPDATE payment_transactions SET status = 'Expired'
+         WHERE status = 'Pending' AND expiresAt IS NULL AND createdAt < NOW() - INTERVAL 1 DAY`,
+      )
       const [rows] = await connection.execute<AttemptRow[]>(
         `SELECT ${ATTEMPT_COLUMNS} FROM payment_transactions
          WHERE status = 'Pending' AND expiresAt < ? ORDER BY id LIMIT 200 FOR UPDATE`,

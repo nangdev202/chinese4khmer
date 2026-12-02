@@ -18,6 +18,7 @@ import { StatusBadge } from '../../components/panel/StatusBadge'
 import { useAction, useAsync } from '../../hooks/useAsync'
 import { useSearchFilters } from '../../hooks/useSearchFilters'
 import { formatAmount, formatDate, formatDateTime, timeAgo } from '../../utils/format'
+import { isWholeCents } from '../../utils/formatPrice'
 import { methodName } from './adminLabels'
 
 const FILTERS = ['q', 'role', 'status', 'sort', 'pageSize'] as const
@@ -132,7 +133,7 @@ export function AdminCustomerDetailPage() {
   async function adjustWallet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const amount = Number(walletAmount)
-    if (!Number.isFinite(amount) || amount === 0 || Math.round(amount * 100) !== amount * 100) {
+    if (amount === 0 || !isWholeCents(amount)) {
       action.setError('Enter a non-zero adjustment in whole cents.')
       return
     }

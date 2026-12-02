@@ -1,4 +1,5 @@
 import { HttpError } from '../errors/httpError.js'
+import { isWholeCents, toCents } from '../utils/validation.js'
 import { orderRepository } from '../repositories/orderRepository.js'
 import { walletRepository } from '../repositories/walletRepository.js'
 import type { PaymentMethod } from '../types/payments.js'
@@ -16,10 +17,10 @@ export const walletService = {
     await authService.assertActive(userId)
     await storeSettings.assertOrderingOpen()
     await storeSettings.assertMethodEnabled(method)
-    if (!Number.isFinite(amount) || Math.round(amount * 100) !== amount * 100 || amount < 1 || amount > 500) {
+    if (!isWholeCents(amount) || amount < 1 || amount > 500) {
       throw new HttpError(400, 'Top-ups must be between $1 and $500, in whole cents')
     }
-    const orderId = await walletRepository.createTopup(userId, amount, method)
+    const orderId = await walletRepository.createTopup(userId, toCents(amount), method)
     flushOrderEvents()
     const order = await orderRepository.findById(orderId)
     if (!order) throw new HttpError(500, 'Wallet top-up order could not be loaded')
