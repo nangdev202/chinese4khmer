@@ -24,10 +24,25 @@ describe("GET /api/health", () => {
   });
 
   it("returns 400 INVALID_JSON for a malformed request body", async () => {
-    const response = await request(app).post("/api/categories").set("Content-Type", "application/json").send("{bad json");
+    const response = await request(app).post("/api/auth/login").set("Content-Type", "application/json").send("{bad json");
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("INVALID_JSON");
+  });
+});
+
+describe("authentication", () => {
+  it("rejects protected routes without a session", async () => {
+    for (const path of ["/api/products", "/api/sales", "/api/dashboard", "/api/users"]) {
+      const response = await request(app).get(path);
+      expect(response.status, path).toBe(401);
+      expect(response.body.error.code).toBe("UNAUTHORIZED");
+    }
+  });
+
+  it("rejects a forged session cookie", async () => {
+    const response = await request(app).get("/api/auth/me").set("Cookie", "gms_session=not-a-real-token");
+    expect(response.status).toBe(401);
   });
 });
 

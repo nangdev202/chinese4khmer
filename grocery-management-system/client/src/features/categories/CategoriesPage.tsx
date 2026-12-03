@@ -1,204 +1,152 @@
-import { Plus, RefreshCw, Search, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Category, PaginationMeta } from "@grocery/shared";
-import { ApiRequestError } from "../../lib/api-client";
-import { categoriesApi, type CategoryFilters } from "./categories.api";
+import { PERMISSIONS, type Category, type CategoryInput } from "@grocery/shared";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useAuth } from "../../app/AuthProvider";
+import { ActiveBadge } from "../../components/shared/StatusBadges";
+import { PageHeader, SearchInput, Toolbar } from "../../components/ui/Common";
+import { useConfirm } from "../../components/ui/Confirm";
+import { DataTable, Pagination, type Column } from "../../components/ui/DataTable";
+import { CheckboxField, FormError, TextAreaField, TextField } from "../../components/ui/Form";
+import { Modal } from "../../components/ui/Modal";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { useAppMutation, useFormState } from "../../hooks/useForm";
+import { categoriesApi } from "../../lib/api";
+import { errorMessage } from "../../lib/api-client";
 
-const PAGE_SIZE = 20;
+function CategoryFormModal({ open, category, onClose }: { open: boolean; category: Category | null; onClose: () => void }) {
+  const form = useFormState({ name: "", description: "", isActive: true });
+  useEffect(() => {
+    if (open) form.reset(category ? { name: category.name, description: category.description ?? "", isActive: category.isActive } : { name: "", description: "", isActive: true });
+  }, [open, category]);
 
-function errorMessage(error: unknown) {
-  return error instanceof ApiRequestError ? error.message : "Something went wrong. Please try again.";
-}
-
-function CategoryForm({ onCreated }: { onCreated: () => void }) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const save = useAppMutation((input: CategoryInput) => (category ? categoriesApi.update(category.id, input) : categoriesApi.create(input)), {
+    invalidate: [["categories"]],
+    success: category ? "Category updated" : "Category created",
+  });
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setSaving(true);
-    setError(null);
     try {
-      await categoriesApi.create({ name, description });
-      setName("");
-      setDescription("");
-      onCreated();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
+      await save.mutateAsync(form.values);
+      onClose();
+    } catch (error) {
+      form.applyError(error);
     }
   }
 
   return (
-    <form className="panel inline-form" onSubmit={handleSubmit}>
-      <div className="panel-header"><div><h2>New category</h2><p>Categories group products on shelves, reports, and receipts.</p></div></div>
-      <div className="form-row">
-        <label className="field">
-          <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Frozen" maxLength={80} required />
-        </label>
-        <label className="field field-grow">
-          <span>Description <small>(optional)</small></span>
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What belongs here" maxLength={500} />
-        </label>
-        <button type="submit" className="button button-primary" disabled={saving || !name.trim()}>
-          <Plus size={16} /> {saving ? "Saving…" : "Add category"}
-        </button>
-      </div>
-      {error && <p className="form-error" role="alert">{error}</p>}
-    </form>
+    <Modal open={open} onClose={onClose} title={category ? "Edit category" : "New category"} size="sm">
+      <form className="form-stack" onSubmit={handleSubmit}>
+        <FormError message={form.formError} />
+        <TextField label="Name" required maxLength={80} autoFocus {...form.bind("name")} />
+        <TextAreaField label="Description" optional maxLength={500} {...form.bind("description")} />
+        <CheckboxField label="Active" checked={form.values.isActive} onChange={(e) => form.set("isActive", e.target.checked)} />
+        <div className="form-actions">
+          <button type="button" className="button button-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button button-primary" disabled={save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
 export function CategoriesPage() {
-  const [filters, setFilters] = useState<CategoryFilters>({ search: "", status: "all", page: 1, pageSize: PAGE_SIZE });
-  const [searchInput, setSearchInput] = useState("");
-  const [rows, setRows] = useState<Category[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  const { can } = useAuth();
+  const confirm = useConfirm();
+  const canWrite = can(PERMISSIONS.CATEGORIES_WRITE);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const debouncedSearch = useDebouncedValue(search);
 
-  // Debounce the search box so we don't hit the API on every keystroke.
-  useEffect(() => {
-    const timer = setTimeout(() => setFilters((f) => (f.search === searchInput ? f : { ...f, search: searchInput, page: 1 })), 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
+  const params = { search: debouncedSearch, status, page, pageSize: 25 };
+  const list = useQuery({ queryKey: ["categories", params], queryFn: () => categoriesApi.list(params), placeholderData: keepPreviousData });
+  const remove = useAppMutation((id: string) => categoriesApi.remove(id), { invalidate: [["categories"]], success: "Category deleted", toastErrors: true });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    categoriesApi
-      .list(filters, controller.signal)
-      .then((result) => {
-        setRows(result.data);
-        setMeta(result.meta);
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(err));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [filters, reloadKey]);
+  const open = (category: Category | null) => {
+    setEditing(category);
+    setFormOpen(true);
+  };
 
-  async function toggleActive(category: Category) {
-    try {
-      const updated = await categoriesApi.update(category.id, { isActive: !category.isActive });
-      setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  async function remove(category: Category) {
-    if (!window.confirm(`Delete the "${category.name}" category? This cannot be undone.`)) return;
-    try {
-      await categoriesApi.remove(category.id);
-      reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  const page = meta?.page ?? 1;
-  const totalPages = meta?.totalPages ?? 1;
+  const columns: Column<Category>[] = [
+    { key: "name", header: "NAME", render: (c) => <strong>{c.name}</strong> },
+    { key: "description", header: "DESCRIPTION", render: (c) => <span className="muted">{c.description ?? "—"}</span>, hideOnMobile: true },
+    { key: "products", header: "PRODUCTS", align: "right", render: (c) => c.productCount },
+    { key: "status", header: "STATUS", render: (c) => <ActiveBadge active={c.isActive} /> },
+    ...(canWrite
+      ? [
+          {
+            key: "actions",
+            header: "",
+            align: "right" as const,
+            render: (c: Category) => (
+              <div className="row-actions">
+                <button type="button" className="icon-button" aria-label={`Edit ${c.name}`} onClick={(e) => (e.stopPropagation(), open(c))}>
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button danger"
+                  disabled={c.productCount > 0}
+                  title={c.productCount > 0 ? "Move its products first, or deactivate it" : "Delete"}
+                  aria-label={`Delete ${c.name}`}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (await confirm({ title: "Delete category?", message: `"${c.name}" will be permanently deleted.`, confirmLabel: "Delete", danger: true })) remove.mutate(c.id);
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">MANAGE</div>
-          <h1>Categories</h1>
-          <p>{meta ? `${meta.total} categor${meta.total === 1 ? "y" : "ies"}` : "Group your products"}</p>
-        </div>
-        <button type="button" className="button button-secondary" onClick={reload} disabled={loading}>
-          <RefreshCw size={15} /> Refresh
-        </button>
-      </div>
-
-      <CategoryForm onCreated={reload} />
-
+      <PageHeader
+        eyebrow="MANAGE"
+        title="Categories"
+        description={list.data ? `${list.data.meta.total} categories` : "Group your products"}
+        actions={
+          canWrite && (
+            <button type="button" className="button button-primary" onClick={() => open(null)}>
+              <Plus size={16} /> New category
+            </button>
+          )
+        }
+      />
       <section className="panel list-panel">
-        <div className="toolbar">
-          <label className="search-field">
-            <Search size={15} />
-            <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search categories" aria-label="Search categories" />
-          </label>
-          <select
-            className="select-input"
-            value={filters.status}
-            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as CategoryFilters["status"], page: 1 }))}
-            aria-label="Filter by status"
-          >
+        <Toolbar>
+          <SearchInput value={search} onChange={(v) => (setSearch(v), setPage(1))} placeholder="Search categories" />
+          <select className="select-input" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} aria-label="Status">
             <option value="all">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
-        </div>
-
-        {error && (
-          <div className="alert alert-error" role="alert">
-            <span>{error}</span>
-            <button type="button" onClick={reload}>Try again</button>
-          </div>
-        )}
-
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>NAME</th><th>DESCRIPTION</th><th>PRODUCTS</th><th>STATUS</th><th aria-label="Actions" /></tr></thead>
-            <tbody>
-              {loading && rows.length === 0 && <tr><td colSpan={5} className="empty-cell">Loading categories…</td></tr>}
-              {!loading && !error && rows.length === 0 && (
-                <tr><td colSpan={5} className="empty-cell">{filters.search ? `No categories match "${filters.search}".` : "No categories yet. Add your first one above."}</td></tr>
-              )}
-              {rows.map((category) => (
-                <tr key={category.id} className={loading ? "row-loading" : undefined}>
-                  <td className="amount-cell">{category.name}</td>
-                  <td className="items-cell">{category.description ?? "—"}</td>
-                  <td>{category.productCount}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className={`status-pill status-toggle ${category.isActive ? "status-completed" : "status-pending"}`}
-                      onClick={() => toggleActive(category)}
-                      title={category.isActive ? "Click to deactivate" : "Click to activate"}
-                    >
-                      <i />{category.isActive ? "Active" : "Inactive"}
-                    </button>
-                  </td>
-                  <td className="actions-cell">
-                    <button
-                      type="button"
-                      className="icon-button danger"
-                      onClick={() => remove(category)}
-                      disabled={category.productCount > 0}
-                      title={category.productCount > 0 ? "Move or remove its products first" : "Delete category"}
-                      aria-label={`Delete ${category.name}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="pagination">
-            <button type="button" className="button button-secondary" disabled={page <= 1 || loading} onClick={() => setFilters((f) => ({ ...f, page: page - 1 }))}>Previous</button>
-            <span>Page {page} of {totalPages}</span>
-            <button type="button" className="button button-secondary" disabled={page >= totalPages || loading} onClick={() => setFilters((f) => ({ ...f, page: page + 1 }))}>Next</button>
-          </div>
-        )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          rows={list.data?.data}
+          rowKey={(c) => c.id}
+          loading={list.isFetching}
+          error={list.error ? errorMessage(list.error) : null}
+          onRetry={() => void list.refetch()}
+          onRowClick={canWrite ? open : undefined}
+          empty={debouncedSearch ? `No categories match "${debouncedSearch}".` : "No categories yet."}
+        />
+        <Pagination meta={list.data?.meta} onPage={setPage} />
       </section>
+      <CategoryFormModal open={formOpen} category={editing} onClose={() => setFormOpen(false)} />
     </>
   );
 }

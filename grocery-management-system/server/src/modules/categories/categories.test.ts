@@ -8,6 +8,19 @@ import * as service from "./categories.service.js";
 
 vi.mock("./categories.service.js");
 
+// Stand in for a signed-in admin so these tests exercise routing and validation only.
+vi.mock("../../middlewares/auth.middleware.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../middlewares/auth.middleware.js")>();
+  const { ALL_PERMISSIONS } = await import("@grocery/shared");
+  return {
+    ...original,
+    requireAuthentication: (request: Express.Request, _response: unknown, next: () => void) => {
+      request.user = { id: "u1", email: "admin@test", firstName: "A", lastName: "B", role: "Admin", permissions: ALL_PERMISSIONS };
+      next();
+    },
+  };
+});
+
 const produce: Category = {
   id: "cat_1",
   name: "Produce",
