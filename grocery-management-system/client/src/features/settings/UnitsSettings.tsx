@@ -1,4 +1,4 @@
-import type { Unit, UnitInput } from "@grocery/shared";
+import type { Unit } from "@grocery/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -8,13 +8,13 @@ import { DataTable } from "../../components/ui/DataTable";
 import { CheckboxField, FormError, TextField } from "../../components/ui/Form";
 import { Modal } from "../../components/ui/Modal";
 import { useAppMutation, useFormState } from "../../hooks/useForm";
-import { unitsApi } from "../../lib/api";
+import { unitsApi, type UnitInput } from "../../lib/api";
 import { errorMessage } from "../../lib/api-client";
 
 function UnitModal({ open, unit, onClose }: { open: boolean; unit: Unit | null; onClose: () => void }) {
-  const form = useFormState({ name: "", shortName: "", allowsDecimal: false });
+  const form = useFormState({ name: "", symbol: "", allowsDecimal: false });
   useEffect(() => {
-    if (open) form.reset(unit ? { name: unit.name, shortName: unit.shortName, allowsDecimal: unit.allowsDecimal } : { name: "", shortName: "", allowsDecimal: false });
+    if (open) form.reset(unit ? { name: unit.name, symbol: unit.symbol, allowsDecimal: unit.allowsDecimal } : { name: "", symbol: "", allowsDecimal: false });
   }, [open, unit]);
 
   const save = useAppMutation((input: UnitInput) => (unit ? unitsApi.update(unit.id, input) : unitsApi.create(input)), { invalidate: [["units"]], success: "Unit saved" });
@@ -34,7 +34,7 @@ function UnitModal({ open, unit, onClose }: { open: boolean; unit: Unit | null; 
       <form className="form-stack" onSubmit={handleSubmit}>
         <FormError message={form.formError} />
         <TextField label="Name" required maxLength={40} placeholder="e.g. Kilogram" autoFocus {...form.bind("name")} />
-        <TextField label="Short name" required maxLength={10} placeholder="e.g. kg" {...form.bind("shortName")} />
+        <TextField label="Symbol" required maxLength={20} placeholder="e.g. kg" {...form.bind("symbol")} />
         <CheckboxField label="Sold by weight or volume" hint="Allows fractional quantities like 0.75" checked={form.values.allowsDecimal} onChange={(e) => form.set("allowsDecimal", e.target.checked)} />
         <div className="form-actions">
           <button type="button" className="button button-secondary" onClick={onClose}>
@@ -70,7 +70,7 @@ export function UnitsSettings() {
       <DataTable
         columns={[
           { key: "name", header: "NAME", render: (u) => <strong>{u.name}</strong> },
-          { key: "short", header: "SHORT", render: (u) => u.shortName },
+          { key: "short", header: "SHORT", render: (u) => u.symbol },
           { key: "type", header: "QUANTITIES", render: (u) => <Badge tone={u.allowsDecimal ? "blue" : "gray"} dot={false}>{u.allowsDecimal ? "Fractional" : "Whole"}</Badge> },
           { key: "products", header: "PRODUCTS", align: "right", render: (u) => u.productCount },
           {

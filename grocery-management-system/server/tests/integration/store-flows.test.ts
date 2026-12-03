@@ -1,164 +1,168 @@
 /**
- * End-to-end business flows against a real PostgreSQL database.
+ * End-to-end business flows against a real MySQL / MariaDB database.
  *
- * Runs only when TEST_DATABASE_URL is set (the database is wiped), e.g.:
- *   TEST_DATABASE_URL=postgresql://grocery:grocery@localhost:5432/grocery_test npm run test:integration -w server
+ * Runs only when TEST_DATABASE_URL is set. That database is WIPED and re-seeded, so never point it
+ * at real data. Apply the migrations to it first:
+ *   DATABASE_URL=mysql://grocery:grocery@localhost:3306/grocery_test npx prisma migrate deploy
+ *   TEST_DATABASE_URL=mysql://grocery:grocery@localhost:3306/grocery_test npm run test:integration -w server
  */
-import { DEFAULT_ROLES } from "@grocery/shared";
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/config/database.js";
-import { hashPassword } from "../../src/lib/auth.js";
+import { invalidateStoreContext } from "../../src/lib/db.js";
+import { resetDatabase } from "./helpers.js";
 
 const enabled = !!process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!enabled)("store flows (integration)", () => {
   const admin = request.agent(app);
   const cashier = request.agent(app);
-  let milkId = "";
-  let breadId = "";
-  let supplierId = "";
+  const ids = { cash: "", bottle: "", pack: "", supplier: "", product: "" };
 
   beforeAll(async () => {
-    const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-    await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+    await resetDatabase();
+    invalidateStoreContext();
 
-    const roles: Record<string, string> = {};
-    for (const [name, role] of Object.entries(DEFAULT_ROLES)) {
-      roles[name] = (await prisma.role.create({ data: { name, description: role.description, permissions: role.permissions } })).id;
-    }
-    const passwordHash = await hashPassword("Password123!");
-    await prisma.user.create({ data: { email: "admin@test.local", firstName: "Ada", lastName: "Admin", roleId: roles.Admin!, passwordHash } });
-    await prisma.user.create({ data: { email: "cash@test.local", firstName: "Cal", lastName: "Cashier", roleId: roles.Cashier!, passwordHash } });
+    expect((await admin.post("/api/auth/login").send({ login: "admin", password: "ChangeMe123!" })).status).toBe(200);
 
-    const each = await prisma.unit.create({ data: { name: "Each", shortName: "ea" } });
-    const kg = await prisma.unit.create({ data: { name: "Kilogram", shortName: "kg", allowsDecimal: true } });
-    const dairy = await prisma.category.create({ data: { name: "Dairy" } });
-    supplierId = (await prisma.supplier.create({ data: { name: "Dairy Co" } })).id;
+    const roles = (await admin.get("/api/roles")).body.data as { id: string; name: string }[];
+    const created = await admin.post("/api/users").send({ username: "cal", fullName: "Cal Cashier", password: "Password123!", roleIds: [roles.find((r) => r.name === "Cashier")!.id] });
+    expect(created.status).toBe(201);
+    expect((await cashier.post("/api/auth/login").send({ login: "cal", password: "Password123!" })).status).toBe(200);
 
-    expect((await admin.post("/api/auth/login").send({ email: "admin@test.local", password: "Password123!" })).status).toBe(200);
-    expect((await cashier.post("/api/auth/login").send({ email: "cash@test.local", password: "Password123!" })).status).toBe(200);
+    const units = (await admin.get("/api/units")).body.data as { id: string; symbol: string }[];
+    const unit = (symbol: string) => units.find((u) => u.symbol === symbol)!.id;
+    const methods = (await admin.get("/api/settings/payment-methods")).body.data as { id: string; code: string }[];
+    ids.cash = methods.find((m) => m.code === "CASH")!.id;
 
-    const milk = await admin.post("/api/products").send({ sku: "milk-1", name: "Milk", costPrice: 1.5, salePrice: 2.5, taxRate: 0.1, reorderLevel: 5, categoryId: dairy.id, unitId: each.id, openingStock: 10 });
-    expect(milk.status).toBe(201);
-    milkId = milk.body.data.id;
-    const bread = await admin.post("/api/products").send({ sku: "CHEESE-KG", name: "Cheese", costPrice: 8, salePrice: 12, categoryId: dairy.id, unitId: kg.id, openingStock: 2.5 });
-    breadId = bread.body.data.id;
+    const product = await admin.post("/api/products").send({
+      sku: "milk-1l",
+      name: "Fresh Milk 1L",
+      baseUnitId: unit("btl"),
+      trackExpiry: true,
+      reorderLevel: 6,
+      units: [
+        { unitId: unit("btl"), conversionToBase: 1, barcodes: ["8850000000017"], retailPrice: 2500, wholesalePrice: 2300 },
+        { unitId: unit("pack"), conversionToBase: 6, barcodes: ["8850000000024"], retailPrice: 14000, wholesalePrice: 13000 },
+      ],
+      openingStock: { quantity: 20, unitCostKhr: 1800, expiryDate: "2099-01-31" },
+    });
+    expect(product.status, JSON.stringify(product.body)).toBe(201);
+    ids.product = product.body.data.id;
+    ids.bottle = product.body.data.units.find((u: { conversionToBase: number }) => u.conversionToBase === 1).id;
+    ids.pack = product.body.data.units.find((u: { conversionToBase: number }) => u.conversionToBase === 6).id;
+
+    ids.supplier = (await admin.post("/api/suppliers").send({ name: "Dairy Co" })).body.data.id;
   });
 
   afterAll(async () => {
     await prisma.$disconnect();
   });
 
-  const stockOf = async (id: string) => (await admin.get(`/api/products/${id}`)).body.data.stockQuantity as number;
+  const stockOf = async () => (await admin.get(`/api/products/${ids.product}`)).body.data.stockOnHand as number;
 
-  it("records opening stock through the ledger and normalizes SKUs", async () => {
-    const product = (await admin.get(`/api/products/${milkId}`)).body.data;
-    expect(product.sku).toBe("MILK-1");
-    expect(product.stockQuantity).toBe(10);
-    const movements = (await admin.get(`/api/inventory/movements?productId=${milkId}`)).body.data;
+  it("normalizes the SKU, finds units by barcode and posts opening stock to the ledger", async () => {
+    const product = (await admin.get(`/api/products/${ids.product}`)).body.data;
+    expect(product).toMatchObject({ sku: "MILK-1L", stockOnHand: 20 });
+
+    const lookup = await cashier.get("/api/products/lookup/8850000000024");
+    expect(lookup.status).toBe(200);
+    expect(lookup.body.data.productUnitId).toBe(ids.pack);
+
+    const movements = (await admin.get(`/api/inventory/movements?productId=${ids.product}`)).body.data;
     expect(movements).toHaveLength(1);
-    expect(movements[0]).toMatchObject({ type: "ADJUSTMENT", quantity: 10, balanceAfter: 10 });
+    expect(movements[0]).toMatchObject({ quantity: 20, balanceAfter: 20 });
   });
 
-  it("prices a sale on the server, splits the order discount, and reduces stock", async () => {
-    const response = await cashier.post("/api/sales").send({
-      paymentMethod: "CASH",
-      amountPaid: 20,
-      discount: 1,
-      items: [
-        { productId: milkId, quantity: 2 },
-        { productId: breadId, quantity: 0.5 },
-      ],
-    });
-    expect(response.status).toBe(201);
+  let saleId = "";
+  let saleItemId = "";
+  const clientTransactionId = randomUUID();
+  const saleBody = () => ({
+    clientTransactionId,
+    items: [
+      { productUnitId: ids.bottle, quantity: 2 },
+      { productUnitId: ids.pack, quantity: 1 },
+    ],
+    payments: [{ paymentMethodId: ids.cash, amount: 10, currencyCode: "USD" }],
+  });
+
+  it("prices a sale on the server, takes USD and gives change in riel", async () => {
+    const response = await cashier.post("/api/sales").send(saleBody());
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
     const sale = response.body.data;
-    // Milk 2×2.50=5.00, cheese 0.5×12=6.00 → subtotal 11.00. $1 discount split 5:6 → 0.45 / 0.55.
-    // Tax: milk (5.00−0.45)×10% = 0.46 (rounded); cheese untaxed.
-    expect(sale).toMatchObject({ subtotal: 11, discount: 1, tax: 0.46, total: 10.46, changeDue: 9.54 });
-    expect(sale.reference).toMatch(/^SAL-\d{8}-0001$/);
-    expect(sale.cashier.name).toBe("Cal Cashier");
-    expect(await stockOf(milkId)).toBe(8);
-    expect(await stockOf(breadId)).toBe(2);
+    // 2 × 2,500 + 1 pack 14,000 = 19,000 ៛. $10 × 4,100 = 41,000 ៛ → 22,000 ៛ change.
+    expect(sale).toMatchObject({ total: 19000, paidKhr: 19000, changeKhr: 22000, balanceKhr: 0, paymentStatus: "PAID", status: "COMPLETED" });
+    expect(sale.saleNo).toMatch(/^SAL-\d{8}-0001$/);
+    saleId = sale.id;
+    saleItemId = sale.items.find((i: { productUnitId: string }) => i.productUnitId === ids.bottle).id;
+    expect(await stockOf()).toBe(12);
   });
 
-  it("refuses to oversell, underpay, or sell fractions of whole units", async () => {
-    const oversell = await cashier.post("/api/sales").send({ paymentMethod: "CARD", amountPaid: 100, items: [{ productId: milkId, quantity: 9 }] });
-    expect(oversell.status).toBe(409);
-    expect(oversell.body.error.code).toBe("INSUFFICIENT_STOCK");
-
-    const underpay = await cashier.post("/api/sales").send({ paymentMethod: "CASH", amountPaid: 1, items: [{ productId: milkId, quantity: 1 }] });
-    expect(underpay.body.error.code).toBe("INSUFFICIENT_PAYMENT");
-
-    const fraction = await cashier.post("/api/sales").send({ paymentMethod: "CASH", amountPaid: 10, items: [{ productId: milkId, quantity: 1.5 }] });
-    expect(fraction.body.error.code).toBe("WHOLE_UNITS_ONLY");
-
-    expect(await stockOf(milkId)).toBe(8);
+  it("does not record a retried sale twice", async () => {
+    const retry = await cashier.post("/api/sales").send(saleBody());
+    expect(retry.body.data.id).toBe(saleId);
+    expect(await stockOf()).toBe(12);
   });
 
-  it("enforces role permissions", async () => {
+  it("refuses to sell more than is in stock", async () => {
+    const response = await cashier.post("/api/sales").send({ items: [{ productUnitId: ids.pack, quantity: 5 }], payments: [{ paymentMethodId: ids.cash, amount: 70000, currencyCode: "KHR" }] });
+    expect(response.body.error?.code).toBe("INSUFFICIENT_STOCK");
+    expect(await stockOf()).toBe(12);
+  });
+
+  it("returns an item to stock and refunds it", async () => {
+    const response = await admin.post(`/api/sales/${saleId}/returns`).send({ items: [{ saleItemId, quantity: 1, condition: "SELLABLE" }] });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(response.body.data).toMatchObject({ refundedKhr: 2500 });
+    expect(await stockOf()).toBe(13);
+  });
+
+  it("voids a sale, putting its stock back", async () => {
+    const sale = await cashier.post("/api/sales").send({ items: [{ productUnitId: ids.pack, quantity: 1 }], payments: [{ paymentMethodId: ids.cash, amount: 14000, currencyCode: "KHR" }] });
+    expect(sale.status).toBe(201);
+    expect(await stockOf()).toBe(7);
+    // Sales with returns cannot be voided; the cashier role cannot void at all.
+    expect((await admin.post(`/api/sales/${saleId}/void`).send({ reason: "Test void" })).body.error.code).toBe("INVALID_STATUS");
+    expect((await cashier.post(`/api/sales/${sale.body.data.id}/void`).send({ reason: "Test void" })).status).toBe(403);
+
+    const response = await admin.post(`/api/sales/${sale.body.data.id}/void`).send({ reason: "Test void" });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.data.status).toBe("VOIDED");
+    expect(await stockOf()).toBe(13);
+  });
+
+  it("receives a USD purchase into a dated batch at landed KHR cost", async () => {
+    const po = await admin.post("/api/purchases").send({ supplierId: ids.supplier, currencyCode: "USD", exchangeRate: 4000, items: [{ productUnitId: ids.pack, quantity: 2, unitCost: 3 }] });
+    expect(po.status, JSON.stringify(po.body)).toBe(201);
+    const purchaseItemId = po.body.data.items[0].id;
+    const missingExpiry = await admin.post(`/api/purchases/${po.body.data.id}/receive-all`).send({});
+    expect(missingExpiry.body.error.code).toBe("EXPIRY_REQUIRED");
+    const received = await admin.post(`/api/purchases/${po.body.data.id}/receive`).send({ items: [{ purchaseItemId, quantity: 2, batchNo: "L-01", expiryDate: "2098-06-30" }] });
+    expect(received.status, JSON.stringify(received.body)).toBeLessThan(300);
+    expect(await stockOf()).toBe(25);
+
+    const batches = (await admin.get(`/api/inventory/batches?productId=${ids.product}&view=all`)).body.data as { quantityRemaining: number; unitCostKhr: number }[];
+    // $3 per pack of 6 at 4,000 ៛ = 2,000 ៛ per bottle.
+    expect(batches.some((b) => b.quantityRemaining === 12 && b.unitCostKhr === 2000)).toBe(true);
+  });
+
+  it("applies an offline sale once, even when it oversells", async () => {
+    const operation = { clientOperationId: randomUUID(), payload: { items: [{ productUnitId: ids.pack, quantity: 6 }], payments: [{ paymentMethodId: ids.cash, amount: 84000, currencyCode: "KHR" }] } };
+    const body = { deviceUuid: randomUUID(), deviceName: "Till 2", operations: [operation] };
+    const first = await cashier.post("/api/sync/sales").send(body);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.data[0].status).toBe("APPLIED");
+    expect(await stockOf()).toBe(-11);
+
+    const again = await cashier.post("/api/sync/sales").send(body);
+    expect(again.body.data[0].saleId).toBe(first.body.data[0].saleId);
+    expect(await stockOf()).toBe(-11);
+  });
+
+  it("keeps cashiers out of admin areas", async () => {
     expect((await cashier.get("/api/users")).status).toBe(403);
-    expect((await cashier.post("/api/sales/x/refund").send({ reason: "x" })).status).toBe(403);
-    expect((await cashier.get("/api/reports/sales")).status).toBe(403);
-    expect((await cashier.get("/api/products")).status).toBe(200);
-  });
-
-  it("refunds a sale once, returning stock and booking the money out", async () => {
-    const sale = (await admin.get("/api/sales")).body.data[0];
-    const first = await admin.post(`/api/sales/${sale.id}/refund`).send({ reason: "Damaged" });
-    expect(first.status).toBe(200);
-    expect(first.body.data.status).toBe("REFUNDED");
-    expect(await stockOf(milkId)).toBe(10);
-
-    const second = await admin.post(`/api/sales/${sale.id}/refund`).send({ reason: "Again" });
-    expect(second.status).toBe(409);
-
-    const summary = (await admin.get("/api/finance/summary")).body.data;
-    expect(summary.income).toBe(10.46);
-    expect(summary.expense).toBe(10.46);
-  });
-
-  it("runs a purchase order from draft to received", async () => {
-    const created = await admin.post("/api/purchases").send({ supplierId, items: [{ productId: milkId, quantity: 24, unitCost: 1.25 }], tax: 2 });
-    expect(created.status).toBe(201);
-    expect(created.body.data).toMatchObject({ status: "DRAFT", subtotal: 30, total: 32 });
-    const id = created.body.data.id;
-
-    expect((await admin.post(`/api/purchases/${id}/order`)).body.data.status).toBe("ORDERED");
-    const received = await admin.post(`/api/purchases/${id}/receive`).send({ updateCostPrices: true });
-    expect(received.body.data.status).toBe("RECEIVED");
-
-    const milk = (await admin.get(`/api/products/${milkId}`)).body.data;
-    expect(milk.stockQuantity).toBe(34);
-    expect(milk.costPrice).toBe(1.25);
-
-    expect((await admin.post(`/api/purchases/${id}/cancel`)).status).toBe(409);
-  });
-
-  it("keeps expenses and the finance ledger in sync", async () => {
-    const created = await admin.post("/api/expenses").send({ description: "Bulbs", category: "Maintenance", amount: 12.5 });
-    expect(created.status).toBe(201);
-    await admin.patch(`/api/expenses/${created.body.data.id}`).send({ amount: 15 });
-    let tx = (await admin.get("/api/finance/transactions?search=Bulbs")).body.data;
-    expect(tx).toHaveLength(1);
-    expect(tx[0].amount).toBe(15);
-
-    await admin.delete(`/api/expenses/${created.body.data.id}`);
-    tx = (await admin.get("/api/finance/transactions?search=Bulbs")).body.data;
-    expect(tx).toHaveLength(0);
-  });
-
-  it("reports revenue excluding tax and refunded sales", async () => {
-    await cashier.post("/api/sales").send({ paymentMethod: "CARD", amountPaid: 5.5, items: [{ productId: milkId, quantity: 2 }] });
-    const report = (await admin.get("/api/reports/sales")).body.data;
-    expect(report.totals).toMatchObject({ revenue: 5, orders: 1, cost: 2.5, grossProfit: 2.5, tax: 0.5, refunds: 10.46 });
-    expect(report.topProducts[0]).toMatchObject({ name: "Milk", quantity: 2 });
-  });
-
-  it("blocks admins from locking themselves out", async () => {
-    const me = (await admin.get("/api/auth/me")).body.data;
-    const response = await admin.patch(`/api/users/${me.id}`).send({ isActive: false });
-    expect(response.body.error.code).toBe("SELF_LOCKOUT");
+    expect((await cashier.get("/api/finance/accounts")).status).toBe(403);
   });
 });

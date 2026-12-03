@@ -2,32 +2,33 @@ import { AUTH_COOKIE, type Permission } from "@grocery/shared";
 import type { RequestHandler } from "express";
 import { prisma } from "../config/database.js";
 import { asyncHandler } from "../lib/async-handler.js";
-import { verifySessionToken } from "../lib/auth.js";
+import { hashToken, toAuthUser, userWithRoles } from "../lib/auth.js";
 import { HttpError } from "../lib/http-error.js";
 
+const TOUCH_INTERVAL_MS = 5 * 60_000;
+
 /**
- * Verifies the session cookie and loads the user fresh from the database, so deactivating
- * a user or changing a role's permissions takes effect on the next request.
+ * Looks up the session by token hash and loads the user and roles fresh on every request, so
+ * revoking a session, deactivating a user or editing a role takes effect immediately.
  */
 export const requireAuthentication: RequestHandler = asyncHandler(async (request, _response, next) => {
   const token = request.cookies?.[AUTH_COOKIE] as string | undefined;
-  const payload = token ? verifySessionToken(token) : null;
-  if (!payload) throw HttpError.unauthorized();
+  if (!token) throw HttpError.unauthorized();
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.sub },
-    include: { role: { select: { name: true, permissions: true } } },
+  const session = await prisma.userSession.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: { include: userWithRoles } },
   });
-  if (!user || !user.isActive) throw HttpError.unauthorized("Your session has ended. Please sign in again.");
+  if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.user.isActive) {
+    throw HttpError.unauthorized("Your session has ended. Please sign in again.");
+  }
 
-  request.user = {
-    id: user.id,
-    email: user.email,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    role: user.role.name,
-    permissions: user.role.permissions as Permission[],
-  };
+  if (!session.lastUsedAt || Date.now() - session.lastUsedAt.getTime() > TOUCH_INTERVAL_MS) {
+    await prisma.userSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
+  }
+
+  request.user = toAuthUser(session.user);
+  request.sessionTokenHash = session.tokenHash;
   next();
 });
 
@@ -43,7 +44,14 @@ export function requirePermission(...permissions: Permission[]): RequestHandler 
   };
 }
 
-/** Returns the authenticated user or throws; use inside handlers behind requireAuthentication. */
+export const hasPermission = (request: Express.Request, permission: Permission) => request.user?.permissions.includes(permission) ?? false;
+
+/** The authenticated user's id as a BIGINT; use inside handlers behind requireAuthentication. */
+export function currentUserId(request: Express.Request) {
+  if (!request.user) throw HttpError.unauthorized();
+  return BigInt(request.user.id);
+}
+
 export function currentUser(request: Express.Request) {
   if (!request.user) throw HttpError.unauthorized();
   return request.user;

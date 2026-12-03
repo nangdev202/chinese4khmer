@@ -20,7 +20,9 @@
     "db:studio": "npm run db:studio -w server",
     "db:reset": "npm run db:reset -w server",
     "postinstall": "npm run db:generate",
-    "db:seed:demo": "npm run db:seed:demo -w server"
+    "db:seed:demo": "npm run db:seed:demo -w server",
+    "test:integration": "npm run build -w shared && npm run test:integration -w server",
+    "db:deploy": "npm run db:deploy -w server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

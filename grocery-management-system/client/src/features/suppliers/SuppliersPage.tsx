@@ -1,8 +1,9 @@
 import { PERMISSIONS, type Supplier, type SupplierInput } from "@grocery/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { FileText, Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../app/AuthProvider";
+import { StatementView } from "../../components/shared/StatementView";
 import { ActiveBadge } from "../../components/shared/StatusBadges";
 import { PageHeader, SearchInput, Toolbar } from "../../components/ui/Common";
 import { useConfirm } from "../../components/ui/Confirm";
@@ -13,8 +14,9 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useAppMutation, useFormState } from "../../hooks/useForm";
 import { suppliersApi } from "../../lib/api";
 import { errorMessage } from "../../lib/api-client";
+import { formatKhr } from "../../lib/format";
 
-const blank = { name: "", contactName: "", email: "", phone: "", address: "", isActive: true };
+const blank = { name: "", contactPerson: "", email: "", phone: "", address: "", openingBalanceKhr: "0", isActive: true };
 
 function SupplierFormModal({ open, supplier, onClose }: { open: boolean; supplier: Supplier | null; onClose: () => void }) {
   const form = useFormState(blank);
@@ -22,7 +24,7 @@ function SupplierFormModal({ open, supplier, onClose }: { open: boolean; supplie
     if (open)
       form.reset(
         supplier
-          ? { name: supplier.name, contactName: supplier.contactName ?? "", email: supplier.email ?? "", phone: supplier.phone ?? "", address: supplier.address ?? "", isActive: supplier.isActive }
+          ? { name: supplier.name, contactPerson: supplier.contactPerson ?? "", email: supplier.email ?? "", phone: supplier.phone ?? "", address: supplier.address ?? "", openingBalanceKhr: String(supplier.openingBalanceKhr), isActive: supplier.isActive }
           : blank,
       );
   }, [open, supplier]);
@@ -35,7 +37,8 @@ function SupplierFormModal({ open, supplier, onClose }: { open: boolean; supplie
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     try {
-      await save.mutateAsync(form.values);
+      const v = form.values;
+      await save.mutateAsync({ name: v.name, contactPerson: v.contactPerson || null, email: v.email || null, phone: v.phone || null, address: v.address || null, openingBalanceKhr: Number(v.openingBalanceKhr) || 0, isActive: v.isActive });
       onClose();
     } catch (error) {
       form.applyError(error);
@@ -43,13 +46,14 @@ function SupplierFormModal({ open, supplier, onClose }: { open: boolean; supplie
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={supplier ? "Edit supplier" : "New supplier"}>
+    <Modal open={open} onClose={onClose} title={supplier ? "Edit supplier" : "New supplier"} description={supplier ? `Code ${supplier.code}` : "A code like SUP-00006 is assigned automatically."}>
       <form className="form-grid" onSubmit={handleSubmit}>
         <FormError message={form.formError} />
         <TextField label="Company name" required maxLength={120} className="span-2" autoFocus {...form.bind("name")} />
-        <TextField label="Contact person" optional maxLength={120} {...form.bind("contactName")} />
+        <TextField label="Contact person" optional maxLength={120} {...form.bind("contactPerson")} />
         <TextField label="Phone" optional type="tel" maxLength={40} {...form.bind("phone")} />
-        <TextField label="Email" optional type="email" maxLength={160} className="span-2" {...form.bind("email")} />
+        <TextField label="Email" optional type="email" maxLength={150} {...form.bind("email")} />
+        <TextField label="Opening balance owed (៛)" type="number" min={0} step="100" {...form.bind("openingBalanceKhr")} hint="What you owed them before using this system" />
         <TextAreaField label="Address" optional maxLength={300} className="span-2" {...form.bind("address")} />
         <CheckboxField label="Active" hint="Inactive suppliers are hidden when creating purchase orders" checked={form.values.isActive} onChange={(e) => form.set("isActive", e.target.checked)} />
         <div className="form-actions span-2">
@@ -68,11 +72,12 @@ function SupplierFormModal({ open, supplier, onClose }: { open: boolean; supplie
 export function SuppliersPage() {
   const { can } = useAuth();
   const confirm = useConfirm();
-  const canWrite = can(PERMISSIONS.SUPPLIERS_WRITE);
+  const canWrite = can(PERMISSIONS.SUPPLIERS_MANAGE);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [statementFor, setStatementFor] = useState<Supplier | null>(null);
   const debouncedSearch = useDebouncedValue(search);
 
   const params = { search: debouncedSearch, page, pageSize: 25 };
@@ -91,7 +96,7 @@ export function SuppliersPage() {
       render: (s) => (
         <div className="cell-stack">
           <strong>{s.name}</strong>
-          <small>{s.contactName ?? "No contact person"}</small>
+          <small>{s.contactPerson ?? "No contact person"}</small>
         </div>
       ),
     },
@@ -115,16 +120,20 @@ export function SuppliersPage() {
         </div>
       ),
     },
-    { key: "purchases", header: "PURCHASES", align: "right", render: (s) => s.purchaseCount },
+    { key: "purchases", header: "ORDERS", align: "right", render: (s) => s.purchaseCount, hideOnMobile: true },
+    { key: "owed", header: "YOU OWE", align: "right", render: (s) => (s.balanceKhr > 0 ? <strong className="text-negative">{formatKhr(s.balanceKhr)}</strong> : <span className="muted">—</span>) },
     { key: "status", header: "STATUS", render: (s) => <ActiveBadge active={s.isActive} /> },
-    ...(canWrite
-      ? [
-          {
-            key: "actions",
-            header: "",
-            align: "right" as const,
-            render: (s: Supplier) => (
-              <div className="row-actions">
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      render: (s) => (
+        <div className="row-actions">
+          <button type="button" className="icon-button" title="Statement" aria-label={`Statement for ${s.name}`} onClick={(e) => (e.stopPropagation(), setStatementFor(s))}>
+            <FileText size={15} />
+          </button>
+          {canWrite && (
+            <>
                 <button type="button" className="icon-button" aria-label={`Edit ${s.name}`} onClick={(e) => (e.stopPropagation(), open(s))}>
                   <Pencil size={15} />
                 </button>
@@ -141,11 +150,11 @@ export function SuppliersPage() {
                 >
                   <Trash2 size={15} />
                 </button>
-              </div>
-            ),
-          },
-        ]
-      : []),
+            </>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -173,12 +182,17 @@ export function SuppliersPage() {
           loading={list.isFetching}
           error={list.error ? errorMessage(list.error) : null}
           onRetry={() => void list.refetch()}
-          onRowClick={canWrite ? open : undefined}
+          onRowClick={canWrite ? open : setStatementFor}
           empty={debouncedSearch ? `No suppliers match "${debouncedSearch}".` : "No suppliers yet."}
         />
         <Pagination meta={list.data?.meta} onPage={setPage} />
       </section>
       <SupplierFormModal open={formOpen} supplier={editing} onClose={() => setFormOpen(false)} />
+      <Modal open={!!statementFor} onClose={() => setStatementFor(null)} title={statementFor ? `${statementFor.name}: statement` : ""} description="Goods received, returns and payments, with what the store owes after each" size="xl">
+        {statementFor && (
+          <StatementView queryKey={["suppliers", statementFor.id, "statement"]} load={(range) => suppliersApi.statement(statementFor.id, range)} debitLabel="Received" creditLabel="Paid / returned" balanceLabel="Store owes" />
+        )}
+      </Modal>
     </>
   );
 }

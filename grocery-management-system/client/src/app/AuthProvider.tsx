@@ -44,7 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (input: LoginInput) => {
       const user = await authApi.login(input);
-      queryClient.clear();
+      // Drop data cached for any previous user, but keep the auth query itself so its observers stay attached.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
       queryClient.setQueryData(ME_KEY, user);
       return user;
     },
@@ -53,8 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await authApi.logout().catch(() => undefined);
-    queryClient.clear();
     queryClient.setQueryData(ME_KEY, null);
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
   }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(() => {

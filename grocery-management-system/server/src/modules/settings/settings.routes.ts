@@ -1,53 +1,67 @@
-import { DEFAULT_STORE_SETTINGS, PERMISSIONS, type StoreSettings } from "@grocery/shared";
+import { PERMISSIONS } from "@grocery/shared";
 import { Router } from "express";
-import { z } from "zod";
-import { prisma } from "../../config/database.js";
 import { asyncHandler } from "../../lib/async-handler.js";
+import { actorOf, bodyOf, idParam } from "../../lib/http.js";
+import { idParams } from "../../lib/validators.js";
 import { requirePermission } from "../../middlewares/auth.middleware.js";
-import { validate } from "../../middlewares/validation.middleware.js";
+import { queryOf, validate } from "../../middlewares/validation.middleware.js";
+import {
+  accountListSchema,
+  accountSchema,
+  accountUpdateSchema,
+  methodSchema,
+  rateSchema,
+  settingsSchema,
+  type AccountInput,
+  type AccountUpdateInput,
+  type MethodInput,
+  type RateInput,
+  type SettingsInput,
+} from "./settings.schema.js";
+import * as settings from "./settings.service.js";
 
+/** Everyone signed in can read settings (the POS and receipts need them); changing them needs permission. */
 export const settingsRouter = Router();
+const canManage = requirePermission(PERMISSIONS.SETTINGS_MANAGE);
+const canManageAccounts = requirePermission(PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.FINANCE_MANAGE);
 
-const STORE_KEY = "store";
+settingsRouter.get("/", asyncHandler(async (_request, response) => {
+  response.json({ data: await settings.getStoreSettings() });
+}));
+settingsRouter.put("/", canManage, validate({ body: settingsSchema }), asyncHandler(async (request, response) => {
+  response.json({ data: await settings.updateStoreSettings(bodyOf<SettingsInput>(request), actorOf(request)) });
+}));
 
-const settingsSchema = z.object({
-  storeName: z.string().trim().min(1, "Store name is required").max(80),
-  address: z.string().trim().max(300),
-  phone: z.string().trim().max(40),
-  email: z.union([z.literal(""), z.email("Enter a valid email address")]),
-  currency: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/, "Use a 3-letter ISO currency code, e.g. USD"),
-  locale: z
-    .string()
-    .trim()
-    .refine((value) => Intl.NumberFormat.supportedLocalesOf(value).length > 0, "Unsupported locale, e.g. en-US"),
-  receiptFooter: z.string().trim().max(300),
-  lowStockAlerts: z.boolean(),
-});
+settingsRouter.get("/currencies", asyncHandler(async (_request, response) => {
+  response.json({ data: await settings.listCurrencies() });
+}));
+settingsRouter.get("/exchange-rates", asyncHandler(async (_request, response) => {
+  response.json({ data: await settings.listExchangeRates() });
+}));
+settingsRouter.post("/exchange-rates", canManage, validate({ body: rateSchema }), asyncHandler(async (request, response) => {
+  response.status(201).json({ data: await settings.addExchangeRate(bodyOf<RateInput>(request), actorOf(request)) });
+}));
 
-export async function getStoreSettings(): Promise<StoreSettings> {
-  const row = await prisma.setting.findUnique({ where: { key: STORE_KEY } });
-  return { ...DEFAULT_STORE_SETTINGS, ...((row?.value as Partial<StoreSettings> | undefined) ?? {}) };
-}
+settingsRouter.get("/payment-methods", asyncHandler(async (_request, response) => {
+  response.json({ data: await settings.listPaymentMethods() });
+}));
+settingsRouter.post("/payment-methods", canManage, validate({ body: methodSchema }), asyncHandler(async (request, response) => {
+  response.status(201).json({ data: await settings.createPaymentMethod(bodyOf<MethodInput>(request)) });
+}));
+settingsRouter.patch("/payment-methods/:id", canManage, validate({ params: idParams, body: methodSchema.partial() }), asyncHandler(async (request, response) => {
+  response.json({ data: await settings.updatePaymentMethod(idParam(request), bodyOf<Partial<MethodInput>>(request)) });
+}));
 
-// Any signed-in user can read store settings (needed for currency and receipts).
-settingsRouter.get(
-  "/",
-  asyncHandler(async (_request, response) => {
-    response.json({ data: await getStoreSettings() });
-  }),
-);
+settingsRouter.get("/cash-accounts", validate({ query: accountListSchema }), asyncHandler(async (request, response) => {
+  response.json({ data: await settings.cashAccountsWithBalances(queryOf<{ all?: boolean }>(request).all ?? false) });
+}));
+settingsRouter.post("/cash-accounts", canManageAccounts, validate({ body: accountSchema }), asyncHandler(async (request, response) => {
+  response.status(201).json({ data: await settings.createCashAccount(bodyOf<AccountInput>(request)) });
+}));
+settingsRouter.patch("/cash-accounts/:id", canManageAccounts, validate({ params: idParams, body: accountUpdateSchema }), asyncHandler(async (request, response) => {
+  response.json({ data: await settings.updateCashAccount(idParam(request), bodyOf<AccountUpdateInput>(request)) });
+}));
 
-settingsRouter.put(
-  "/",
-  requirePermission(PERMISSIONS.SETTINGS_MANAGE),
-  validate({ body: settingsSchema.partial() }),
-  asyncHandler(async (request, response) => {
-    const value = { ...(await getStoreSettings()), ...(request.body as Partial<StoreSettings>) };
-    await prisma.setting.upsert({ where: { key: STORE_KEY }, create: { key: STORE_KEY, value }, update: { value } });
-    response.json({ data: value });
-  }),
-);
+settingsRouter.get("/warehouses", asyncHandler(async (_request, response) => {
+  response.json({ data: await settings.listWarehouses() });
+}));

@@ -1,4 +1,4 @@
-import { ALL_PERMISSIONS, type Permission, type Role, type RoleInput } from "@grocery/shared";
+import { ALL_PERMISSIONS, PERMISSION_INFO, permissionModule, type Permission, type Role, type RoleInput } from "@grocery/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -9,21 +9,10 @@ import { useAppMutation, useFormState } from "../../hooks/useForm";
 import { rolesApi } from "../../lib/api";
 import { errorMessage } from "../../lib/api-client";
 
-const ACTION_LABELS: Record<string, string> = {
-  view: "View",
-  read: "View",
-  write: "Create & edit",
-  create: "Create",
-  adjust: "Adjust",
-  refund: "Refund",
-  manage: "Manage",
-};
-
-/** Groups permission keys by resource, e.g. products → [read, write]. */
+/** Groups permission keys by module, e.g. products → [products.view, products.create, …]. */
 const GROUPS = Object.entries(
   ALL_PERMISSIONS.reduce<Record<string, Permission[]>>((groups, permission) => {
-    const [resource] = permission.split(":");
-    (groups[resource!] ??= []).push(permission);
+    (groups[permissionModule(permission)] ??= []).push(permission);
     return groups;
   }, {}),
 );
@@ -64,7 +53,7 @@ function RoleModal({ open, role, onClose }: { open: boolean; role: Role | null; 
               {permissions.map((permission) => (
                 <label key={permission} className="checkbox-field compact">
                   <input type="checkbox" checked={form.values.permissions.includes(permission)} onChange={() => toggle(permission)} />
-                  <span>{ACTION_LABELS[permission.split(":")[1]!] ?? permission}</span>
+                  <span>{PERMISSION_INFO[permission]}</span>
                 </label>
               ))}
             </fieldset>
@@ -99,7 +88,7 @@ export function RolesSettings() {
       <div className="panel-header">
         <div>
           <h2>Roles</h2>
-          <p>Each user has one role; a role is a set of permissions</p>
+          <p>A role is a set of permissions; users can have several roles</p>
         </div>
         <button type="button" className="button button-primary button-sm" onClick={() => (setEditing(null), setOpen(true))}>
           <Plus size={14} /> New role
@@ -110,7 +99,9 @@ export function RolesSettings() {
         {roles.data?.map((role) => (
           <article key={role.id} className="role-card">
             <div>
-              <h3>{role.name}</h3>
+              <h3>
+                {role.name} {role.isSystem && <small className="muted">built-in</small>}
+              </h3>
               <p>{role.description ?? "No description"}</p>
               <small>
                 {role.permissions.length} of {ALL_PERMISSIONS.length} permissions · {role.userCount} user(s)
@@ -124,8 +115,8 @@ export function RolesSettings() {
                 type="button"
                 className="icon-button danger"
                 aria-label={`Delete ${role.name}`}
-                disabled={role.userCount > 0}
-                title={role.userCount > 0 ? "Reassign its users first" : "Delete"}
+                disabled={role.isSystem || role.userCount > 0}
+                title={role.isSystem ? "Built-in roles cannot be deleted" : role.userCount > 0 ? "Reassign its users first" : "Delete"}
                 onClick={async () => {
                   if (await confirm({ title: "Delete role?", message: `The "${role.name}" role will be deleted.`, confirmLabel: "Delete", danger: true })) remove.mutate(role.id);
                 }}

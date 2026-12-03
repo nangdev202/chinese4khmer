@@ -9,7 +9,7 @@ import { productsApi } from "../../lib/api";
 export function Topbar({ title, onMenu }: { title: string; onMenu: () => void }) {
   const { can } = useAuth();
   const { lowStockAlerts } = useStoreSettings();
-  const canSeeStock = can(PERMISSIONS.INVENTORY_READ);
+  const canSeeStock = can(PERMISSIONS.INVENTORY_VIEW);
 
   const { data } = useQuery({
     queryKey: ["products", "alerts"],

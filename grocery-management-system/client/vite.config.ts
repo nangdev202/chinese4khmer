@@ -13,4 +13,16 @@ export default defineConfig({
   preview: {
     proxy: { "/api": apiTarget },
   },
+  build: {
+    rollupOptions: {
+      // Long-lived vendor chunks: app updates don't make browsers re-download React and friends.
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom"],
+          query: ["@tanstack/react-query"],
+          icons: ["lucide-react"],
+        },
+      },
+    },
+  },
 });

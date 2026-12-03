@@ -1,30 +1,21 @@
-import { AUTH_COOKIE, type AuthUser, type Permission } from "@grocery/shared";
+import { AUTH_COOKIE } from "@grocery/shared";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { z } from "zod";
 import { prisma } from "../../config/database.js";
 import { env } from "../../config/env.js";
 import { asyncHandler } from "../../lib/async-handler.js";
-import { hashPassword, sessionCookieOptions, signSessionToken, verifyPassword } from "../../lib/auth.js";
+import { revokeSessions, sessionCookieOptions } from "../../lib/auth.js";
 import { HttpError } from "../../lib/http-error.js";
-import { currentUser, requireAuthentication } from "../../middlewares/auth.middleware.js";
+import { bodyOf, idParam } from "../../lib/http.js";
+import { idParams } from "../../lib/validators.js";
+import { currentUser, currentUserId, requireAuthentication } from "../../middlewares/auth.middleware.js";
 import { validate } from "../../middlewares/validation.middleware.js";
+import { changePasswordSchema, loginSchema, profileSchema, type ChangePasswordInput, type LoginInput, type ProfileInput } from "./auth.schema.js";
+import * as auth from "./auth.service.js";
 
 export const authRouter = Router();
 
-const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().min(1, "Email is required"),
-  password: z.string().min(1, "Password is required"),
-});
-
-export const passwordSchema = z.string().min(8, "Password must be at least 8 characters").max(128);
-
-const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Current password is required"),
-  newPassword: passwordSchema,
-});
-
-// Slow down password guessing: 10 attempts per 15 minutes per IP.
+// Slow down password guessing: 10 failed attempts per 15 minutes per IP.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -37,55 +28,62 @@ const loginLimiter = rateLimit({
   },
 });
 
-authRouter.post(
-  "/login",
-  loginLimiter,
-  validate({ body: loginSchema }),
-  asyncHandler(async (request, response) => {
-    const { email, password } = request.body as z.infer<typeof loginSchema>;
-    const user = await prisma.user.findUnique({ where: { email }, include: { role: true } });
+authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), asyncHandler(async (request, response) => {
+  const { user, token } = await auth.login(bodyOf<LoginInput>(request), { ipAddress: request.ip ?? null, userAgent: request.get("user-agent") ?? null });
+  response.cookie(AUTH_COOKIE, token, sessionCookieOptions());
+  response.json({ data: user });
+}));
 
-    // Same error for unknown email and wrong password, so accounts cannot be enumerated.
-    const valid = user ? await verifyPassword(password, user.passwordHash) : false;
-    if (!user || !valid) throw HttpError.unauthorized("Incorrect email or password", "INVALID_CREDENTIALS");
-    if (!user.isActive) throw HttpError.forbidden("This account has been deactivated", "ACCOUNT_DISABLED");
-
-    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-
-    const body: AuthUser = {
-      id: user.id,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      role: user.role.name,
-      permissions: user.role.permissions as Permission[],
-    };
-    response.cookie(AUTH_COOKIE, signSessionToken(user.id), sessionCookieOptions());
-    response.json({ data: body });
-  }),
-);
-
-authRouter.post("/logout", (_request, response) => {
+authRouter.post("/logout", asyncHandler(async (request, response) => {
+  await auth.logout(request.cookies?.[AUTH_COOKIE] as string | undefined);
   const { maxAge: _maxAge, ...options } = sessionCookieOptions();
   response.clearCookie(AUTH_COOKIE, options);
   response.status(204).end();
-});
+}));
 
-authRouter.get("/me", requireAuthentication, (request, response) => {
-  response.json({ data: currentUser(request) });
-});
-
-authRouter.post(
-  "/change-password",
-  requireAuthentication,
-  validate({ body: changePasswordSchema }),
-  asyncHandler(async (request, response) => {
-    const { currentPassword, newPassword } = request.body as z.infer<typeof changePasswordSchema>;
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: currentUser(request).id } });
-    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
-      throw HttpError.badRequest("Current password is incorrect", "INVALID_PASSWORD");
+/** Current session, or `data: null` when signed out (not a 401, so first page loads stay quiet). */
+authRouter.get("/me", (request, response, next) => {
+  if (!request.cookies?.[AUTH_COOKIE]) {
+    response.json({ data: null });
+    return;
+  }
+  requireAuthentication(request, response, (error?: unknown) => {
+    if (error) {
+      // A database outage is a real error; an expired or revoked session just means "signed out".
+      if (error instanceof HttpError && error.status === 401) response.json({ data: null });
+      else next(error);
+      return;
     }
-    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
-    response.status(204).end();
-  }),
-);
+    response.json({ data: currentUser(request) });
+  });
+});
+
+authRouter.post("/change-password", requireAuthentication, validate({ body: changePasswordSchema }), asyncHandler(async (request, response) => {
+  await auth.changePassword(currentUserId(request), bodyOf<ChangePasswordInput>(request), request.sessionTokenHash, request.ip ?? null);
+  response.status(204).end();
+}));
+
+/** Signs out all other devices. */
+authRouter.post("/logout-others", requireAuthentication, asyncHandler(async (request, response) => {
+  const result = await revokeSessions(prisma, currentUserId(request), request.sessionTokenHash);
+  response.json({ data: { revoked: result.count } });
+}));
+
+/** Where you are signed in. */
+authRouter.get("/sessions", requireAuthentication, asyncHandler(async (request, response) => {
+  response.json({ data: await auth.openSessions(currentUserId(request), request.sessionTokenHash) });
+}));
+
+/** Signs out one of your sessions (e.g. a lost phone). */
+authRouter.delete("/sessions/:id", requireAuthentication, validate({ params: idParams }), asyncHandler(async (request, response) => {
+  await auth.revokeOwnSession(currentUserId(request), idParam(request));
+  response.status(204).end();
+}));
+
+/** Your own profile (name, email, phone). */
+authRouter.get("/profile", requireAuthentication, asyncHandler(async (request, response) => {
+  response.json({ data: await auth.getProfile(currentUserId(request)) });
+}));
+authRouter.patch("/profile", requireAuthentication, validate({ body: profileSchema }), asyncHandler(async (request, response) => {
+  response.json({ data: await auth.updateProfile(currentUserId(request), bodyOf<ProfileInput>(request), request.ip ?? null) });
+}));

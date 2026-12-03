@@ -40,9 +40,14 @@ describe("authentication", () => {
     }
   });
 
-  it("rejects a forged session cookie", async () => {
-    const response = await request(app).get("/api/auth/me").set("Cookie", "gms_session=not-a-real-token");
-    expect(response.status).toBe(401);
+  it("treats an unknown session cookie as signed out", async () => {
+    vi.spyOn(prisma.userSession, "findUnique").mockResolvedValue(null);
+    const me = await request(app).get("/api/auth/me").set("Cookie", "gms_session=not-a-real-token");
+    expect(me.status).toBe(200);
+    expect(me.body.data).toBeNull();
+
+    const products = await request(app).get("/api/products").set("Cookie", "gms_session=not-a-real-token");
+    expect(products.status).toBe(401);
   });
 });
 

@@ -11,7 +11,7 @@ healthRouter.get("/", (_request, response) => {
   response.json(body);
 });
 
-/** Readiness: the API can reach PostgreSQL. Returns 503 when it cannot. */
+/** Readiness: the API can reach the database. Returns 503 when it cannot. */
 healthRouter.get(
   "/ready",
   asyncHandler(async (_request, response) => {

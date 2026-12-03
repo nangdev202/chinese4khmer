@@ -1,4 +1,4 @@
-import { PERMISSIONS, type Category, type CategoryInput } from "@grocery/shared";
+import { PERMISSIONS, type Brand, type Category, type CategoryInput } from "@grocery/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -7,17 +7,19 @@ import { ActiveBadge } from "../../components/shared/StatusBadges";
 import { PageHeader, SearchInput, Toolbar } from "../../components/ui/Common";
 import { useConfirm } from "../../components/ui/Confirm";
 import { DataTable, Pagination, type Column } from "../../components/ui/DataTable";
-import { CheckboxField, FormError, TextAreaField, TextField } from "../../components/ui/Form";
+import { CheckboxField, FormError, SelectField, TextAreaField, TextField } from "../../components/ui/Form";
 import { Modal } from "../../components/ui/Modal";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useAppMutation, useFormState } from "../../hooks/useForm";
-import { categoriesApi } from "../../lib/api";
+import { brandsApi, categoriesApi } from "../../lib/api";
 import { errorMessage } from "../../lib/api-client";
 
 function CategoryFormModal({ open, category, onClose }: { open: boolean; category: Category | null; onClose: () => void }) {
-  const form = useFormState({ name: "", description: "", isActive: true });
+  const form = useFormState({ name: "", description: "", parentId: "", isActive: true });
+  const parents = useQuery({ queryKey: ["categories", "options"], queryFn: () => categoriesApi.list({ pageSize: 100 }), enabled: open });
   useEffect(() => {
-    if (open) form.reset(category ? { name: category.name, description: category.description ?? "", isActive: category.isActive } : { name: "", description: "", isActive: true });
+    if (open) form.reset(category ? { name: category.name, description: category.description ?? "", parentId: category.parentId ?? "", isActive: category.isActive } : { name: "", description: "", parentId: "", isActive: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, category]);
 
   const save = useAppMutation((input: CategoryInput) => (category ? categoriesApi.update(category.id, input) : categoriesApi.create(input)), {
@@ -28,7 +30,7 @@ function CategoryFormModal({ open, category, onClose }: { open: boolean; categor
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     try {
-      await save.mutateAsync(form.values);
+      await save.mutateAsync({ ...form.values, description: form.values.description || null, parentId: form.values.parentId || null });
       onClose();
     } catch (error) {
       form.applyError(error);
@@ -40,7 +42,17 @@ function CategoryFormModal({ open, category, onClose }: { open: boolean; categor
       <form className="form-stack" onSubmit={handleSubmit}>
         <FormError message={form.formError} />
         <TextField label="Name" required maxLength={80} autoFocus {...form.bind("name")} />
-        <TextAreaField label="Description" optional maxLength={500} {...form.bind("description")} />
+        <SelectField label="Parent category" optional {...form.bind("parentId")} hint="e.g. Beverages under Food & Drink">
+          <option value="">None (top level)</option>
+          {parents.data?.data
+            .filter((c) => c.id !== category?.id)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.parentName ? `${c.parentName} › ${c.name}` : c.name}
+              </option>
+            ))}
+        </SelectField>
+        <TextAreaField label="Description" optional maxLength={255} {...form.bind("description")} />
         <CheckboxField label="Active" checked={form.values.isActive} onChange={(e) => form.set("isActive", e.target.checked)} />
         <div className="form-actions">
           <button type="button" className="button button-secondary" onClick={onClose}>
@@ -58,7 +70,7 @@ function CategoryFormModal({ open, category, onClose }: { open: boolean; categor
 export function CategoriesPage() {
   const { can } = useAuth();
   const confirm = useConfirm();
-  const canWrite = can(PERMISSIONS.CATEGORIES_WRITE);
+  const canWrite = can(PERMISSIONS.PRODUCTS_UPDATE);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
@@ -76,7 +88,7 @@ export function CategoriesPage() {
   };
 
   const columns: Column<Category>[] = [
-    { key: "name", header: "NAME", render: (c) => <strong>{c.name}</strong> },
+    { key: "name", header: "NAME", render: (c) => (c.parentName ? <span><span className="muted">{c.parentName} › </span><strong>{c.name}</strong></span> : <strong>{c.name}</strong>) },
     { key: "description", header: "DESCRIPTION", render: (c) => <span className="muted">{c.description ?? "—"}</span>, hideOnMobile: true },
     { key: "products", header: "PRODUCTS", align: "right", render: (c) => c.productCount },
     { key: "status", header: "STATUS", render: (c) => <ActiveBadge active={c.isActive} /> },
@@ -115,8 +127,8 @@ export function CategoriesPage() {
     <>
       <PageHeader
         eyebrow="MANAGE"
-        title="Categories"
-        description={list.data ? `${list.data.meta.total} categories` : "Group your products"}
+        title="Catalog"
+        description="Categories and brands for grouping products"
         actions={
           canWrite && (
             <button type="button" className="button button-primary" onClick={() => open(null)}>
@@ -146,7 +158,84 @@ export function CategoriesPage() {
         />
         <Pagination meta={list.data?.meta} onPage={setPage} />
       </section>
+      <BrandsPanel canWrite={canWrite} />
       <CategoryFormModal open={formOpen} category={editing} onClose={() => setFormOpen(false)} />
     </>
+  );
+}
+
+function BrandsPanel({ canWrite }: { canWrite: boolean }) {
+  const confirm = useConfirm();
+  const brands = useQuery({ queryKey: ["brands"], queryFn: brandsApi.list });
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const create = useAppMutation(() => brandsApi.create({ name }), { invalidate: [["brands"]], success: "Brand added" });
+  const toggle = useAppMutation((b: Brand) => brandsApi.update(b.id, { isActive: !b.isActive }), { invalidate: [["brands"]], toastErrors: true });
+  const remove = useAppMutation((id: string) => brandsApi.remove(id), { invalidate: [["brands"]], success: "Brand deleted", toastErrors: true });
+
+  return (
+    <section className="panel list-panel section-gap">
+      <div className="panel-header">
+        <div>
+          <h2>Brands</h2>
+          <p>{brands.data ? `${brands.data.length} brands` : "Manufacturers and labels"}</p>
+        </div>
+      </div>
+      {canWrite && (
+        <form
+          className="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError(null);
+            create.mutateAsync(undefined).then(() => setName(""), (err: unknown) => setError(errorMessage(err)));
+          }}
+        >
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New brand, e.g. Angkor" required maxLength={120} aria-label="Brand name" />
+          <button type="submit" className="button button-primary" disabled={create.isPending}>
+            <Plus size={15} /> Add
+          </button>
+        </form>
+      )}
+      <FormError message={error} />
+      <DataTable
+        columns={[
+          { key: "name", header: "BRAND", render: (b) => <strong>{b.name}</strong> },
+          { key: "products", header: "PRODUCTS", align: "right", render: (b) => b.productCount },
+          { key: "status", header: "STATUS", render: (b) => <ActiveBadge active={b.isActive} /> },
+          ...(canWrite
+            ? [
+                {
+                  key: "actions",
+                  header: "",
+                  align: "right" as const,
+                  render: (b: Brand) => (
+                    <div className="row-actions">
+                      <button type="button" className="text-button" onClick={() => toggle.mutate(b)}>
+                        {b.isActive ? "Deactivate" : "Activate"}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button danger"
+                        disabled={b.productCount > 0}
+                        title={b.productCount > 0 ? "Brands with products can only be deactivated" : "Delete"}
+                        aria-label={`Delete ${b.name}`}
+                        onClick={async () => {
+                          if (await confirm({ title: "Delete brand?", message: `"${b.name}" will be permanently deleted.`, confirmLabel: "Delete", danger: true })) remove.mutate(b.id);
+                        }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+        rows={brands.data}
+        rowKey={(b) => b.id}
+        loading={brands.isFetching}
+        empty="No brands yet."
+      />
+    </section>
   );
 }

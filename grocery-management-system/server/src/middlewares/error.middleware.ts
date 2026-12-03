@@ -51,10 +51,10 @@ export const errorMiddleware: ErrorRequestHandler = (error, request, response, _
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      const target = (error.meta?.target as string[] | undefined)?.join(", ");
+      const field = duplicateField(error.meta?.target);
       sendError(response, 409, {
         code: "DUPLICATE",
-        message: target ? `A record with this ${target} already exists` : "A record with these values already exists",
+        message: field ? `A record with this ${field} already exists` : "A record with these values already exists",
       });
       return;
     }
@@ -82,3 +82,28 @@ export const errorMiddleware: ErrorRequestHandler = (error, request, response, _
   });
   sendError(response, 500, { code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred" });
 };
+
+/** MySQL reports the violated index name; map it to the field a user would recognise. */
+const UNIQUE_INDEX_FIELDS: Record<string, string> = {
+  products_sku_key: "SKU",
+  product_barcodes_barcode_key: "barcode",
+  uq_product_unit: "unit",
+  uq_category_name: "name",
+  brands_brand_name_key: "name",
+  uq_units_name: "name",
+  uq_units_symbol: "symbol",
+  uq_users_store_username: "username",
+  users_email_key: "email",
+  uq_roles_store_name: "name",
+  customers_customer_code_key: "code",
+  suppliers_supplier_code_key: "code",
+  expense_categories_category_name_key: "name",
+  uq_cash_accounts_name: "name",
+  payment_methods_method_code_key: "code",
+};
+
+function duplicateField(target: unknown) {
+  const names = Array.isArray(target) ? target.map(String) : target ? [String(target)] : [];
+  for (const name of names) if (UNIQUE_INDEX_FIELDS[name]) return UNIQUE_INDEX_FIELDS[name];
+  return names.length ? names.join(", ").replace(/_key$|^uq_/g, "").replace(/_/g, " ") : null;
+}

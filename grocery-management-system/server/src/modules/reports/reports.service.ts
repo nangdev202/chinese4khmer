@@ -1,193 +1,205 @@
-import type { DashboardSummary, InventoryReport, PaymentMethod, SalesReport } from "@grocery/shared";
+import type { DashboardSummary, InventoryReport, ReceivablesReport, SalesReport } from "@grocery/shared";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/database.js";
-import { addDays, eachDay, formatDay, startOfDay } from "../../lib/validators.js";
-import { stockStatusOf } from "../products/products.routes.js";
-import { saleInclude, toSale } from "../sales/sales.routes.js";
+import { num, storeContext, usdRate } from "../../lib/db.js";
+import { addDays, eachDay, resolveRange, todayIn, type DayRange } from "../../lib/time.js";
+import { batchesByExpiry } from "../inventory/inventory.service.js";
+import { listProducts } from "../products/products.service.js";
+import { supplierBalances } from "../suppliers/suppliers.service.js";
+import { toSale } from "../sales/sales.mapper.js";
 
-const round = (value: number) => Math.round(value * 100) / 100;
+const n = (value: Prisma.Decimal | bigint | number | null | undefined) => (value == null ? 0 : typeof value === "bigint" ? Number(value) : num(value as Prisma.Decimal | number));
+const VALID = Prisma.sql`s.sale_status IN ('COMPLETED', 'PARTIALLY_RETURNED', 'RETURNED')`;
+const inRange = (range: DayRange) => Prisma.sql`s.sold_at >= ${range.start} AND s.sold_at < ${range.endExclusive}`;
+/** Revenue, cost and quantity of each line net of returned quantity. */
+const NET_LINE = Prisma.sql`(si.quantity_base - si.quantity_returned_base) / si.quantity_base`;
 
-/** Revenue excludes tax (it belongs to the tax office) and counts only completed, unrefunded sales. */
-export async function salesReport(start: Date, endExclusive: Date): Promise<SalesReport> {
-  const sales = await prisma.sale.findMany({
-    where: { soldAt: { gte: start, lt: endExclusive }, status: { in: ["COMPLETED", "REFUNDED"] } },
-    select: {
-      status: true,
-      soldAt: true,
-      paymentMethod: true,
-      subtotal: true,
-      discount: true,
-      tax: true,
-      total: true,
-      items: {
-        select: {
-          productId: true,
-          name: true,
-          quantity: true,
-          unitCost: true,
-          discount: true,
-          unitPrice: true,
-          product: { select: { categoryId: true, category: { select: { name: true } } } },
-        },
-      },
-    },
-  });
-
-  const byDay = new Map(eachDay(start, endExclusive).map((date) => [date, { date, revenue: 0, orders: 0, grossProfit: 0 }]));
-  const products = new Map<string, { productId: string; name: string; quantity: number; revenue: number; grossProfit: number }>();
-  const categories = new Map<string, { categoryId: string; name: string; revenue: number; quantity: number }>();
-  const payments = new Map<PaymentMethod, { method: PaymentMethod; revenue: number; orders: number }>();
-  const totals = { revenue: 0, cost: 0, tax: 0, discount: 0, orders: 0, refunds: 0 };
-
-  for (const sale of sales) {
-    if (sale.status === "REFUNDED") {
-      totals.refunds += sale.total.toNumber();
-      continue;
-    }
-    const revenue = sale.subtotal.sub(sale.discount).toNumber();
-    let cost = 0;
-    for (const item of sale.items) {
-      const qty = item.quantity.toNumber();
-      const lineRevenue = item.quantity.mul(item.unitPrice).sub(item.discount).toNumber();
-      const lineCost = qty * item.unitCost.toNumber();
-      cost += lineCost;
-
-      const p = products.get(item.productId) ?? { productId: item.productId, name: item.name, quantity: 0, revenue: 0, grossProfit: 0 };
-      p.quantity += qty;
-      p.revenue += lineRevenue;
-      p.grossProfit += lineRevenue - lineCost;
-      products.set(item.productId, p);
-
-      const c = categories.get(item.product.categoryId) ?? { categoryId: item.product.categoryId, name: item.product.category.name, revenue: 0, quantity: 0 };
-      c.revenue += lineRevenue;
-      c.quantity += qty;
-      categories.set(item.product.categoryId, c);
-    }
-
-    totals.revenue += revenue;
-    totals.cost += cost;
-    totals.tax += sale.tax.toNumber();
-    totals.discount += sale.discount.toNumber();
-    totals.orders += 1;
-
-    const day = byDay.get(formatDay(sale.soldAt));
-    if (day) {
-      day.revenue += revenue;
-      day.orders += 1;
-      day.grossProfit += revenue - cost;
-    }
-    const pm = payments.get(sale.paymentMethod) ?? { method: sale.paymentMethod, revenue: 0, orders: 0 };
-    pm.revenue += revenue;
-    pm.orders += 1;
-    payments.set(sale.paymentMethod, pm);
-  }
-
-  const grossProfit = totals.revenue - totals.cost;
+async function salesTotals(range: DayRange) {
+  const [row] = await prisma.$queryRaw<
+    { revenue: Prisma.Decimal; returns: Prisma.Decimal; discount: Prisma.Decimal; tax: Prisma.Decimal; saleCount: bigint; credit: Prisma.Decimal }[]
+  >`SELECT COALESCE(SUM(s.total_khr), 0) AS revenue, COALESCE(SUM(s.refunded_amount_khr), 0) AS returns,
+      COALESCE(SUM(s.discount_amount), 0) AS discount, COALESCE(SUM(s.tax_amount), 0) AS tax, COUNT(*) AS saleCount,
+      COALESCE(SUM(GREATEST(s.total_khr - s.refunded_amount_khr - s.paid_amount_khr, 0)), 0) AS credit
+    FROM sales s WHERE ${VALID} AND ${inRange(range)}`;
+  const [cost] = await prisma.$queryRaw<{ cost: Prisma.Decimal }[]>`
+    SELECT COALESCE(SUM(si.cost_total_khr * ${NET_LINE}), 0) AS cost
+    FROM sale_items si JOIN sales s ON s.id = si.sale_id WHERE ${VALID} AND ${inRange(range)}`;
+  const revenue = n(row!.revenue);
+  const returns = n(row!.returns);
+  const netRevenue = revenue - returns;
+  const costTotal = Math.round(n(cost!.cost));
+  const saleCount = n(row!.saleCount);
   return {
-    range: { from: formatDay(start), to: formatDay(addDays(endExclusive, -1)) },
-    totals: {
-      revenue: round(totals.revenue),
-      cost: round(totals.cost),
-      grossProfit: round(grossProfit),
-      marginPct: totals.revenue > 0 ? round((grossProfit / totals.revenue) * 100) : 0,
-      orders: totals.orders,
-      averageOrder: totals.orders > 0 ? round(totals.revenue / totals.orders) : 0,
-      tax: round(totals.tax),
-      discount: round(totals.discount),
-      refunds: round(totals.refunds),
-    },
-    byDay: [...byDay.values()].map((d) => ({ ...d, revenue: round(d.revenue), grossProfit: round(d.grossProfit) })),
-    topProducts: [...products.values()]
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 10)
-      .map((p) => ({ ...p, quantity: round(p.quantity), revenue: round(p.revenue), grossProfit: round(p.grossProfit) })),
-    byCategory: [...categories.values()].sort((a, b) => b.revenue - a.revenue).map((c) => ({ ...c, revenue: round(c.revenue), quantity: round(c.quantity) })),
-    byPaymentMethod: [...payments.values()].map((p) => ({ ...p, revenue: round(p.revenue) })),
+    revenue,
+    returns,
+    netRevenue,
+    cost: costTotal,
+    grossProfit: netRevenue - costTotal,
+    margin: netRevenue > 0 ? (netRevenue - costTotal) / netRevenue : 0,
+    saleCount,
+    averageSale: saleCount ? Math.round(netRevenue / saleCount) : 0,
+    discount: n(row!.discount),
+    tax: n(row!.tax),
+    creditSales: n(row!.credit),
+  };
+}
+
+async function dailySales(range: DayRange) {
+  const rows = await prisma.$queryRaw<{ day: string; revenue: Prisma.Decimal; cost: Prisma.Decimal; saleCount: bigint }[]>`
+    SELECT DATE_FORMAT(DATE_ADD(s.sold_at, INTERVAL ${range.offsetMinutes} MINUTE), '%Y-%m-%d') AS day,
+      SUM(si.line_total * ${NET_LINE}) AS revenue, SUM(si.cost_total_khr * ${NET_LINE}) AS cost, COUNT(DISTINCT s.id) AS saleCount
+    FROM sales s JOIN sale_items si ON si.sale_id = s.id
+    WHERE ${VALID} AND ${inRange(range)} GROUP BY day`;
+  return eachDay(range.from, range.to).map((date) => {
+    const row = rows.find((r) => r.day === date);
+    const revenue = Math.round(n(row?.revenue));
+    return { date, revenue, profit: revenue - Math.round(n(row?.cost)), saleCount: n(row?.saleCount) };
+  });
+}
+
+export async function salesReport(query: { from?: string; to?: string }): Promise<SalesReport> {
+  const { timezone } = await storeContext();
+  const range = resolveRange(query, timezone);
+  const [totals, byDay, byCategory, byProduct, byPayment, byCashier] = await Promise.all([
+    salesTotals(range),
+    dailySales(range),
+    prisma.$queryRaw<{ name: string | null; revenue: Prisma.Decimal; cost: Prisma.Decimal; quantity: Prisma.Decimal }[]>`
+      SELECT c.category_name AS name, SUM(si.line_total * ${NET_LINE}) AS revenue, SUM(si.cost_total_khr * ${NET_LINE}) AS cost,
+        SUM(si.quantity_base - si.quantity_returned_base) AS quantity
+      FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN products p ON p.id = si.product_id LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ${VALID} AND ${inRange(range)} GROUP BY c.id, c.category_name ORDER BY revenue DESC`,
+    prisma.$queryRaw<{ id: bigint; name: string; sku: string; unit: string; quantity: Prisma.Decimal; revenue: Prisma.Decimal; cost: Prisma.Decimal }[]>`
+      SELECT p.id, p.product_name AS name, p.sku, u.unit_symbol AS unit, SUM(si.quantity_base - si.quantity_returned_base) AS quantity,
+        SUM(si.line_total * ${NET_LINE}) AS revenue, SUM(si.cost_total_khr * ${NET_LINE}) AS cost
+      FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN products p ON p.id = si.product_id JOIN units u ON u.id = p.base_unit_id
+      WHERE ${VALID} AND ${inRange(range)} GROUP BY p.id, p.product_name, p.sku, u.unit_symbol ORDER BY revenue DESC LIMIT 25`,
+    prisma.$queryRaw<{ method: string; currency: string; amount: Prisma.Decimal; amountKhr: Prisma.Decimal; count: bigint }[]>`
+      SELECT pm.method_name AS method, sp.currency_code AS currency, SUM(sp.amount) AS amount, SUM(sp.amount_khr) AS amountKhr, COUNT(*) AS count
+      FROM sale_payments sp JOIN payment_methods pm ON pm.id = sp.payment_method_id JOIN sales s ON s.id = sp.sale_id
+      WHERE s.sale_status <> 'VOIDED' AND sp.paid_at >= ${range.start} AND sp.paid_at < ${range.endExclusive}
+      GROUP BY pm.method_name, sp.currency_code ORDER BY amountKhr DESC`,
+    prisma.$queryRaw<{ name: string; revenue: Prisma.Decimal; saleCount: bigint }[]>`
+      SELECT u.full_name AS name, SUM(s.total_khr - s.refunded_amount_khr) AS revenue, COUNT(*) AS saleCount
+      FROM sales s JOIN users u ON u.id = s.cashier_id WHERE ${VALID} AND ${inRange(range)} GROUP BY u.id, u.full_name ORDER BY revenue DESC`,
+  ]);
+  return {
+    from: range.from,
+    to: range.to,
+    totals,
+    byDay,
+    byCategory: byCategory.map((r) => ({ name: r.name ?? "Uncategorized", revenue: Math.round(n(r.revenue)), profit: Math.round(n(r.revenue) - n(r.cost)), quantity: n(r.quantity) })),
+    byProduct: byProduct.map((r) => ({ productId: r.id.toString(), name: r.name, sku: r.sku, unitSymbol: r.unit, quantity: n(r.quantity), revenue: Math.round(n(r.revenue)), profit: Math.round(n(r.revenue) - n(r.cost)) })),
+    byPaymentMethod: byPayment.map((r) => ({ method: r.method, currencyCode: r.currency, amount: n(r.amount), amountKhr: n(r.amountKhr), count: n(r.count) })),
+    byCashier: byCashier.map((r) => ({ name: r.name, revenue: n(r.revenue), saleCount: n(r.saleCount) })),
   };
 }
 
 export async function inventoryReport(): Promise<InventoryReport> {
-  const products = await prisma.product.findMany({
-    where: { isActive: true },
-    select: { stockQuantity: true, reorderLevel: true, costPrice: true, salePrice: true, categoryId: true, category: { select: { name: true } } },
-  });
-  const totals = { products: products.length, units: 0, costValue: 0, retailValue: 0, lowStock: 0, outOfStock: 0 };
-  const categories = new Map<string, InventoryReport["byCategory"][number]>();
-
-  for (const p of products) {
-    const qty = Math.max(0, p.stockQuantity.toNumber());
-    const cost = qty * p.costPrice.toNumber();
-    const retail = qty * p.salePrice.toNumber();
-    totals.units += qty;
-    totals.costValue += cost;
-    totals.retailValue += retail;
-    const status = stockStatusOf(p.stockQuantity, p.reorderLevel);
-    if (status === "low_stock") totals.lowStock += 1;
-    if (status === "out_of_stock") totals.outOfStock += 1;
-
-    const c = categories.get(p.categoryId) ?? { categoryId: p.categoryId, name: p.category.name, products: 0, costValue: 0, retailValue: 0 };
-    c.products += 1;
-    c.costValue += cost;
-    c.retailValue += retail;
-    categories.set(p.categoryId, c);
-  }
-
+  const { warehouseId, timezone } = await storeContext();
+  const rate = (await usdRate()) ?? new Prisma.Decimal(0);
+  const thirtyDaysAgo = resolveRange({ from: addDays(todayIn(timezone), -29) }, timezone).start;
+  const [valuation, byCategory, counts, damaged, lowStock, expiring, expiredCount] = await Promise.all([
+    prisma.$queryRaw<{ value: Prisma.Decimal; retail: Prisma.Decimal; products: bigint }[]>`
+      SELECT COALESCE(SUM(GREATEST(s.quantity_on_hand_base, 0) * s.average_cost_khr), 0) AS value,
+        COALESCE(SUM(GREATEST(s.quantity_on_hand_base, 0) * COALESCE(CASE WHEN pp.currency_code = 'USD' THEN pp.unit_price * ${rate} ELSE pp.unit_price END, 0)), 0) AS retail,
+        COUNT(*) AS products
+      FROM products p
+      JOIN inventory_stocks s ON s.product_id = p.id AND s.warehouse_id = ${warehouseId}
+      LEFT JOIN product_units pu ON pu.product_id = p.id AND pu.is_base_unit = 1
+      LEFT JOIN product_prices pp ON pp.product_unit_id = pu.id AND pp.price_type = 'RETAIL' AND pp.effective_to IS NULL
+      WHERE p.is_active = 1`,
+    prisma.$queryRaw<{ name: string | null; value: Prisma.Decimal; products: bigint }[]>`
+      SELECT c.category_name AS name, SUM(GREATEST(s.quantity_on_hand_base, 0) * s.average_cost_khr) AS value, COUNT(*) AS products
+      FROM products p JOIN inventory_stocks s ON s.product_id = p.id AND s.warehouse_id = ${warehouseId} LEFT JOIN categories c ON c.id = p.category_id
+      WHERE p.is_active = 1 GROUP BY c.id, c.category_name ORDER BY value DESC`,
+    prisma.$queryRaw<{ low: bigint; out: bigint }[]>`
+      SELECT SUM(CASE WHEN COALESCE(s.quantity_on_hand_base, 0) > 0 AND COALESCE(s.quantity_on_hand_base, 0) <= p.reorder_level_base THEN 1 ELSE 0 END) AS low,
+        SUM(CASE WHEN COALESCE(s.quantity_on_hand_base, 0) <= 0 THEN 1 ELSE 0 END) AS \`out\`
+      FROM products p LEFT JOIN inventory_stocks s ON s.product_id = p.id AND s.warehouse_id = ${warehouseId} WHERE p.is_active = 1`,
+    prisma.$queryRaw<{ value: Prisma.Decimal }[]>`
+      SELECT COALESCE(SUM(-m.quantity_delta_base * m.unit_cost_khr), 0) AS value FROM inventory_movements m
+      WHERE m.movement_type IN ('DAMAGE_OUT', 'EXPIRED_OUT') AND m.movement_at >= ${thirtyDaysAgo}`,
+    listProducts({ stock: "low_stock", active: true, page: 1, pageSize: 50, sort: "stock" } as never),
+    batchesByExpiry("expiring"),
+    batchesByExpiry("expired"),
+  ]);
+  const outOfStock = await listProducts({ stock: "out_of_stock", active: true, page: 1, pageSize: 50, sort: "name" } as never);
   return {
-    totals: { ...totals, units: round(totals.units), costValue: round(totals.costValue), retailValue: round(totals.retailValue) },
-    byCategory: [...categories.values()].sort((a, b) => b.retailValue - a.retailValue).map((c) => ({ ...c, costValue: round(c.costValue), retailValue: round(c.retailValue) })),
+    totals: {
+      productCount: n(valuation[0]?.products),
+      valueKhr: Math.round(n(valuation[0]?.value)),
+      retailValueKhr: Math.round(n(valuation[0]?.retail)),
+      lowStock: n(counts[0]?.low),
+      outOfStock: n(counts[0]?.out),
+      expiringSoon: expiring.length,
+      expired: expiredCount.length,
+      damagedKhr: Math.round(n(damaged[0]?.value)),
+    },
+    byCategory: byCategory.map((r) => ({ name: r.name ?? "Uncategorized", valueKhr: Math.round(n(r.value)), productCount: n(r.products) })),
+    lowStock: [...outOfStock.data, ...lowStock.data].slice(0, 50),
+    expiring: [...expiredCount, ...expiring].slice(0, 50),
   };
 }
 
+export async function receivablesReport(): Promise<ReceivablesReport> {
+  const rows = await prisma.$queryRaw<{ id: bigint; name: string; phone: string | null; limit: Prisma.Decimal; opening: Prisma.Decimal; due: Prisma.Decimal | null; oldest: Date | null }[]>`
+    SELECT * FROM (
+      SELECT c.id, c.customer_name AS name, c.phone, c.credit_limit_khr AS \`limit\`, c.opening_balance_khr AS opening,
+        COALESCE(SUM(GREATEST(s.total_khr - s.refunded_amount_khr - s.paid_amount_khr, 0)), 0) AS due,
+        MIN(CASE WHEN s.total_khr - s.refunded_amount_khr - s.paid_amount_khr > 0 THEN s.sold_at END) AS oldest
+      FROM customers c LEFT JOIN sales s ON s.customer_id = c.id AND s.sale_status NOT IN ('VOIDED', 'DRAFT')
+      GROUP BY c.id, c.customer_name, c.phone, c.credit_limit_khr, c.opening_balance_khr
+    ) t
+    WHERE t.opening + t.due > 0
+    ORDER BY t.opening + t.due DESC`;
+  const customers = rows.map((r) => ({ id: r.id.toString(), name: r.name, phone: r.phone, balanceKhr: n(r.opening) + n(r.due), creditLimitKhr: n(r.limit), oldestUnpaidAt: r.oldest?.toISOString() ?? null }));
+  return { totalKhr: customers.reduce((sum, c) => sum + c.balanceKhr, 0), customers };
+}
+
+/** Percentage change (12.5 = +12.5%), or null without a baseline. */
+const change = (current: number, previous: number) => (previous > 0 ? ((current - previous) / previous) * 100 : null);
+
 export async function dashboardSummary(): Promise<DashboardSummary> {
-  const today = startOfDay(new Date());
-  const tomorrow = addDays(today, 1);
-  const yesterday = addDays(today, -1);
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  // Same point in last month, so "vs last month" compares like with like.
-  const lastMonthSamePoint = addDays(new Date(today.getFullYear(), today.getMonth() - 1, today.getDate()), 1);
-  const weekStart = addDays(today, -13);
+  const { timezone } = await storeContext();
+  const today = todayIn(timezone);
+  const monthStart = `${today.slice(0, 8)}01`;
+  const lastMonthStart = addDays(monthStart, -1).slice(0, 8) + "01";
+  // Same day-of-month last month, so "vs last month" compares like with like.
+  const lastMonthSameDay = (() => {
+    const candidate = `${lastMonthStart.slice(0, 8)}${today.slice(8)}`;
+    return candidate >= monthStart ? addDays(monthStart, -1) : candidate;
+  })();
 
-  const [monthReport, lastMonthReport, twoWeeks, inventory, monthExpenses, lowStockRows, recent] = await Promise.all([
-    salesReport(monthStart, tomorrow),
-    salesReport(lastMonthStart, lastMonthSamePoint < monthStart ? lastMonthSamePoint : monthStart),
-    salesReport(weekStart, tomorrow),
-    inventoryReport(),
-    prisma.expense.aggregate({ where: { spentAt: { gte: monthStart, lt: tomorrow } }, _sum: { amount: true } }),
-    prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Product"
-      WHERE "isActive" = true AND "stockQuantity" <= "reorderLevel"
-      ORDER BY ("stockQuantity" - "reorderLevel") ASC LIMIT 6`,
-    prisma.sale.findMany({ include: saleInclude, orderBy: { soldAt: "desc" }, take: 6 }),
+  const [todayTotals, yesterday, month, lastMonth, trend, expenses, topProducts, lowStock, expiring, recent, receivables, payables, rate] = await Promise.all([
+    salesTotals(resolveRange({ from: today, to: today }, timezone)),
+    salesTotals(resolveRange({ from: addDays(today, -1), to: addDays(today, -1) }, timezone)),
+    salesTotals(resolveRange({ from: monthStart, to: today }, timezone)),
+    salesTotals(resolveRange({ from: lastMonthStart, to: lastMonthSameDay }, timezone)),
+    dailySales(resolveRange({ from: addDays(today, -13), to: today }, timezone)),
+    prisma.expense.aggregate({ where: { status: "POSTED", expenseDate: { gte: resolveRange({ from: monthStart, to: today }, timezone).start } }, _sum: { amountKhr: true } }),
+    salesReport({ from: addDays(today, -29), to: today }).then((r) => r.byProduct.slice(0, 6)),
+    listProducts({ stock: "low_stock", active: true, page: 1, pageSize: 6, sort: "stock" } as never),
+    batchesByExpiry("expiring", 6),
+    prisma.sale.findMany({
+      where: { saleStatus: { not: "DRAFT" } },
+      include: { customer: { select: { id: true, customerName: true, phone: true } }, cashier: { select: { fullName: true } }, _count: { select: { items: true } } },
+      orderBy: { soldAt: "desc" },
+      take: 6,
+    }),
+    receivablesReport(),
+    supplierBalances(),
+    usdRate(),
   ]);
-
-  const lowStock = await prisma.product.findMany({
-    where: { id: { in: lowStockRows.map((r) => r.id) } },
-    include: { category: { select: { name: true } }, unit: { select: { shortName: true } } },
-  });
-  const order = new Map(lowStockRows.map((r, i) => [r.id, i]));
-  lowStock.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-
-  const dayOf = (date: Date) => twoWeeks.byDay.find((d) => d.date === formatDay(date)) ?? { revenue: 0, orders: 0 };
-  const todayStats = dayOf(today);
-  const yesterdayStats = dayOf(yesterday);
-
   return {
-    today: { revenue: todayStats.revenue, orders: todayStats.orders, averageOrder: todayStats.orders ? round(todayStats.revenue / todayStats.orders) : 0 },
-    yesterday: { revenue: yesterdayStats.revenue, orders: yesterdayStats.orders },
-    month: { revenue: monthReport.totals.revenue, expenses: round(monthExpenses._sum.amount?.toNumber() ?? 0), grossProfit: monthReport.totals.grossProfit },
-    lastMonth: { revenue: lastMonthReport.totals.revenue },
-    stock: { products: inventory.totals.products, lowStock: inventory.totals.lowStock, outOfStock: inventory.totals.outOfStock },
-    salesByDay: twoWeeks.byDay.map(({ date, revenue, orders }) => ({ date, revenue, orders })),
-    lowStockProducts: lowStock.map((p) => ({
-      id: p.id,
-      name: p.name,
-      sku: p.sku,
-      stockQuantity: p.stockQuantity.toNumber(),
-      reorderLevel: p.reorderLevel.toNumber(),
-      stockStatus: stockStatusOf(p.stockQuantity, p.reorderLevel),
-      category: p.category.name,
-      unit: p.unit.shortName,
-    })),
+    usdRate: n(rate),
+    today: { revenue: todayTotals.netRevenue, profit: todayTotals.grossProfit, saleCount: todayTotals.saleCount, changeVsYesterday: change(todayTotals.netRevenue, yesterday.netRevenue) },
+    month: { revenue: month.netRevenue, profit: month.grossProfit, expenses: n(expenses._sum.amountKhr), changeVsLastMonth: change(month.netRevenue, lastMonth.netRevenue) },
+    receivablesKhr: receivables.totalKhr,
+    payablesKhr: Math.round([...payables.values()].reduce((sum, p) => sum + Math.max(0, n(p.balance)), 0)),
+    trend: trend.map(({ date, revenue, profit }) => ({ date, revenue, profit })),
+    topProducts: topProducts.map((p) => ({ name: p.name, quantity: p.quantity, unitSymbol: p.unitSymbol, revenue: p.revenue })),
+    lowStock: lowStock.data,
+    expiringSoon: expiring,
     recentSales: recent.map(toSale),
   };
 }

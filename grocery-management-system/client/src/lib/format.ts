@@ -1,44 +1,42 @@
-import { DEFAULT_STORE_SETTINGS } from "@grocery/shared";
+import type { CurrencyCode } from "@grocery/shared";
 
-type FormatConfig = { currency: string; locale: string };
+// Cambodian stores price in riel (KHR, no decimals) and take US dollars alongside.
+const LOCALE = "en-US";
 
-// Updated by SettingsProvider once store settings load, so plain functions can format anywhere.
-let config: FormatConfig = { currency: DEFAULT_STORE_SETTINGS.currency, locale: DEFAULT_STORE_SETTINGS.locale };
-let moneyFormatter = new Intl.NumberFormat(config.locale, { style: "currency", currency: config.currency });
+const khrFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const usdFormatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function configureFormatting(next: FormatConfig) {
-  try {
-    moneyFormatter = new Intl.NumberFormat(next.locale, { style: "currency", currency: next.currency });
-    config = next;
-  } catch {
-    // Keep the previous formatter if the settings are invalid.
-  }
-}
+/** 12500 → "12,500 ៛" */
+export const formatKhr = (value: number) => `${khrFormatter.format(Math.round(value))} ៛`;
 
-export const formatMoney = (value: number) => moneyFormatter.format(value);
+/** 3.5 → "$3.50" */
+export const formatUsd = (value: number) => usdFormatter.format(value);
 
-export const currencySymbol = () =>
-  moneyFormatter.formatToParts(0).find((part) => part.type === "currency")?.value ?? config.currency;
+export const formatMoney = (value: number, currency: CurrencyCode | string = "KHR") => (currency === "USD" ? formatUsd(value) : formatKhr(value));
 
-export const formatNumber = (value: number, maxDecimals = 3) =>
-  new Intl.NumberFormat(config.locale, { maximumFractionDigits: maxDecimals }).format(value);
+/** KHR amount with its USD equivalent, e.g. "41,000 ៛ ($10.00)". */
+export const formatKhrUsd = (khr: number, usdRate?: number | null) => (usdRate ? `${formatKhr(khr)} (${formatUsd(khr / usdRate)})` : formatKhr(khr));
+
+export const currencySymbol = (currency: CurrencyCode | string = "KHR") => (currency === "USD" ? "$" : "៛");
+
+export const formatNumber = (value: number, maxDecimals = 3) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxDecimals }).format(value);
 
 export const formatQuantity = (value: number, unit?: string) => `${formatNumber(value)}${unit ? ` ${unit}` : ""}`;
 
-export const formatPercent = (value: number, fromFraction = false) =>
-  new Intl.NumberFormat(config.locale, { style: "percent", maximumFractionDigits: 2 }).format(fromFraction ? value : value / 100);
+/** 0.1 → "10%" (rates are stored as fractions). */
+export const formatRate = (fraction: number) => new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 2 }).format(fraction);
 
-export const formatDate = (value: string | Date) =>
-  new Intl.DateTimeFormat(config.locale, { year: "numeric", month: "short", day: "numeric" }).format(new Date(value));
+export const formatPercent = (value: number) => `${value.toFixed(1)}%`;
+
+export const formatDate = (value: string | Date) => new Intl.DateTimeFormat(LOCALE, { year: "numeric", month: "short", day: "numeric" }).format(typeof value === "string" && value.length === 10 ? new Date(`${value}T12:00:00`) : new Date(value));
 
 export const formatDateTime = (value: string | Date) =>
-  new Intl.DateTimeFormat(config.locale, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
+  new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
 
-export const formatTime = (value: string | Date) => new Intl.DateTimeFormat(config.locale, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
+export const formatTime = (value: string | Date) => new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
 
 /** "2026-12-03" → "Dec 3" (no timezone shift: the string is a calendar day). */
-export const formatDay = (day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
-  new Intl.DateTimeFormat(config.locale, options).format(new Date(`${day}T12:00:00`));
+export const formatDay = (day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) => new Intl.DateTimeFormat(LOCALE, options).format(new Date(`${day}T12:00:00`));
 
 /** Local calendar day as YYYY-MM-DD. */
 export function isoDay(date = new Date()) {
@@ -51,10 +49,8 @@ export function daysAgo(days: number) {
   return isoDay(date);
 }
 
-/** Percentage change, or null when there is no baseline. */
-export function percentChange(current: number, previous: number) {
-  if (previous === 0) return current === 0 ? 0 : null;
-  return ((current - previous) / previous) * 100;
+export function daysFromNow(days: number) {
+  return daysAgo(-days);
 }
 
 export const initials = (name: string) =>
@@ -66,3 +62,9 @@ export const initials = (name: string) =>
     .join("");
 
 export const humanize = (value: string) => value.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+/** Calculate percentage change from old to new value. */
+export const percentChange = (newValue: number, oldValue: number) => {
+  if (oldValue === 0) return newValue > 0 ? 100 : 0;
+  return ((newValue - oldValue) / oldValue) * 100;
+};

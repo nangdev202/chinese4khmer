@@ -72,8 +72,13 @@ export async function apiRequest<T>(path: string, { body, query, headers, ...ini
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    // Shopper requests (/shop/...) have their own sign-in and never end the staff session.
+    if (response.status === 401 && !path.startsWith("/auth/") && !path.startsWith("/shop/")) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     const error = (payload as ApiError | null)?.error;
+    // No JSON error body on a 5xx means the API itself didn't answer (e.g. the dev proxy couldn't reach it).
+    if (!error && response.status >= 500) {
+      throw new ApiRequestError(response.status, "API_UNREACHABLE", "The API server is not responding. Make sure it is running (npm run dev) and check its terminal for errors.");
+    }
     throw new ApiRequestError(response.status, error?.code ?? "HTTP_ERROR", error?.message ?? `Request failed with status ${response.status}`, error?.details);
   }
 
@@ -98,4 +103,14 @@ export function resource<T, Input>(path: string) {
     update: (id: string, input: Partial<Input>) => api.patch<ApiResponse<T>>(one(id), input).then((r) => r.data),
     remove: (id: string) => api.delete(one(id)),
   };
+}
+
+/** Walks every page of a paginated endpoint (for exports). */
+export async function fetchAllPages<T>(list: (query: QueryParams) => Promise<PaginatedResponse<T>>, query: QueryParams = {}) {
+  const rows: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await list({ ...query, page, pageSize: 100 });
+    rows.push(...result.data);
+    if (page >= result.meta.totalPages) return rows;
+  }
 }

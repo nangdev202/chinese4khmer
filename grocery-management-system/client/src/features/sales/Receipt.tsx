@@ -1,11 +1,12 @@
 import type { Sale } from "@grocery/shared";
 import { forwardRef } from "react";
 import { useStoreSettings } from "../../app/SettingsProvider";
-import { formatDateTime, formatMoney, formatQuantity, humanize } from "../../lib/format";
+import { formatDateTime, formatKhr, formatMoney, formatQuantity, formatUsd, humanize } from "../../lib/format";
 
 /** Printable receipt. Rendered on screen in a modal and printed via printElement(). */
 export const Receipt = forwardRef<HTMLDivElement, { sale: Sale }>(function Receipt({ sale }, ref) {
   const store = useStoreSettings();
+  const usd = sale.usdRate ?? store.usdRate;
   return (
     <div className="receipt" ref={ref}>
       <div className="receipt-header">
@@ -16,18 +17,16 @@ export const Receipt = forwardRef<HTMLDivElement, { sale: Sale }>(function Recei
       <div className="receipt-meta">
         <div>
           <span>Receipt</span>
-          <span>{sale.reference}</span>
+          <span>{sale.saleNo}</span>
         </div>
         <div>
           <span>Date</span>
           <span>{formatDateTime(sale.soldAt)}</span>
         </div>
-        {sale.cashier && (
-          <div>
-            <span>Cashier</span>
-            <span>{sale.cashier.name}</span>
-          </div>
-        )}
+        <div>
+          <span>Cashier</span>
+          <span>{sale.cashier}</span>
+        </div>
         {sale.customer && (
           <div>
             <span>Customer</span>
@@ -42,11 +41,12 @@ export const Receipt = forwardRef<HTMLDivElement, { sale: Sale }>(function Recei
               <td>
                 <div>{item.name}</div>
                 <small>
-                  {formatQuantity(item.quantity, item.product.unit)} × {formatMoney(item.unitPrice)}
-                  {item.discount > 0 && ` · −${formatMoney(item.discount)}`}
+                  {formatQuantity(item.quantity, item.unitSymbol)} × {formatKhr(item.unitPrice)}
+                  {item.discount > 0 && ` · −${formatKhr(item.discount)}`}
+                  {item.quantityReturned > 0 && ` · returned ${formatQuantity(item.quantityReturned)}`}
                 </small>
               </td>
-              <td className="align-right">{formatMoney(item.quantity * item.unitPrice - item.discount)}</td>
+              <td className="align-right">{formatKhr(item.lineTotal)}</td>
             </tr>
           ))}
         </tbody>
@@ -54,34 +54,61 @@ export const Receipt = forwardRef<HTMLDivElement, { sale: Sale }>(function Recei
       <div className="receipt-totals">
         <div>
           <span>Subtotal</span>
-          <span>{formatMoney(sale.subtotal)}</span>
+          <span>{formatKhr(sale.subtotal)}</span>
         </div>
         {sale.discount > 0 && (
           <div>
             <span>Discount</span>
-            <span>−{formatMoney(sale.discount)}</span>
+            <span>−{formatKhr(sale.discount)}</span>
           </div>
         )}
-        <div>
-          <span>Tax</span>
-          <span>{formatMoney(sale.tax)}</span>
-        </div>
+        {sale.tax > 0 && (
+          <div>
+            <span>Tax</span>
+            <span>{formatKhr(sale.tax)}</span>
+          </div>
+        )}
         <div className="receipt-grand">
           <span>Total</span>
-          <span>{formatMoney(sale.total)}</span>
+          <span>{formatKhr(sale.total)}</span>
         </div>
-        <div>
-          <span>Paid ({humanize(sale.paymentMethod)})</span>
-          <span>{formatMoney(sale.amountPaid)}</span>
-        </div>
-        {sale.changeDue > 0 && (
+        {store.showUsdOnReceipt && usd > 0 && (
+          <div>
+            <span>Total (USD @ {formatKhr(usd)})</span>
+            <span>{formatUsd(sale.total / usd)}</span>
+          </div>
+        )}
+        {sale.payments?.map((p) => (
+          <div key={p.id}>
+            <span>Paid ({p.method})</span>
+            <span>{formatMoney(p.amount, p.currencyCode)}</span>
+          </div>
+        ))}
+        {sale.changeKhr > 0 && (
           <div>
             <span>Change</span>
-            <span>{formatMoney(sale.changeDue)}</span>
+            <span>{formatKhr(sale.changeKhr)}</span>
+          </div>
+        )}
+        {sale.refundedKhr > 0 && (
+          <div>
+            <span>Refunded</span>
+            <span>−{formatKhr(sale.refundedKhr)}</span>
+          </div>
+        )}
+        {sale.balanceKhr > 0 && (
+          <div className="receipt-grand">
+            <span>Balance owed</span>
+            <span>{formatKhr(sale.balanceKhr)}</span>
           </div>
         )}
       </div>
-      {sale.status === "REFUNDED" && <div className="receipt-refunded">REFUNDED {sale.refundReason ? `— ${sale.refundReason}` : ""}</div>}
+      {sale.status !== "COMPLETED" && (
+        <div className="receipt-refunded">
+          {humanize(sale.status).toUpperCase()}
+          {sale.voidReason ? ` — ${sale.voidReason}` : ""}
+        </div>
+      )}
       {store.receiptFooter && <div className="receipt-footer">{store.receiptFooter}</div>}
     </div>
   );
@@ -101,7 +128,7 @@ export function printElement(element: HTMLElement | null) {
     .receipt { width: 72mm; margin: 0 auto; }
     .receipt-header { text-align: center; margin-bottom: 8px; }
     .receipt-store { font-size: 15px; display: block; }
-    .receipt-meta div, .receipt-totals div { display: flex; justify-content: space-between; }
+    .receipt-meta div, .receipt-totals div { display: flex; justify-content: space-between; gap: 8px; }
     .receipt-meta { border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 6px 0; margin-bottom: 6px; }
     table { width: 100%; border-collapse: collapse; } td { padding: 3px 0; vertical-align: top; } small { color: #333; }
     .align-right { text-align: right; white-space: nowrap; }
