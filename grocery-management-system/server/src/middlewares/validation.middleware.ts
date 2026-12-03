@@ -35,3 +35,8 @@ export function validate(schemas: Schemas): RequestHandler {
 }
 
 export const validateBody = (schema: ZodType) => validate({ body: schema });
+
+/** Typed access to a query that `validate({ query })` already parsed. */
+export function queryOf<T>(request: { query: unknown }): T {
+  return request.query as T;
+}
