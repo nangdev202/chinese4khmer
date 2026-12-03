@@ -1,0 +1,307 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StockMovementType {
+  PURCHASE // stock received from a supplier
+  SALE // stock sold to a customer
+  SALE_RETURN // customer returned items
+  PURCHASE_RETURN // items sent back to a supplier
+  ADJUSTMENT // manual count correction (+/-)
+  DAMAGE // spoiled, expired, or broken stock written off
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum PurchaseStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+enum SaleStatus {
+  COMPLETED
+  REFUNDED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  MOBILE
+  OTHER
+}
+
+// ─── Access ──────────────────────────────────────────────────────────────────
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// Permission keys from @grocery/shared PERMISSIONS, e.g. "products:write".
+  permissions String[]
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  passwordHash       String
+  firstName          String
+  lastName           String
+  isActive           Boolean             @default(true)
+  lastLoginAt        DateTime?
+  roleId             String
+  role               Role                @relation(fields: [roleId], references: [id])
+  sales              Sale[]
+  purchases          Purchase[]
+  inventoryMovements InventoryMovement[]
+  expenses           Expense[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+}
+
+// ─── Catalog ─────────────────────────────────────────────────────────────────
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Unit {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  shortName String    @unique
+  /// false for units sold whole (each, pack); true for weighed/measured (kg, L).
+  allowsDecimal Boolean @default(false)
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Product {
+  id            String              @id @default(cuid())
+  sku           String              @unique
+  barcode       String?             @unique
+  name          String
+  description   String?
+  costPrice     Decimal             @db.Decimal(12, 2)
+  salePrice     Decimal             @db.Decimal(12, 2)
+  /// Tax rate as a fraction, e.g. 0.0700 for 7%.
+  taxRate       Decimal             @default(0) @db.Decimal(5, 4)
+  /// Cached on-hand quantity. Always change it in the same transaction as an InventoryMovement.
+  stockQuantity Decimal             @default(0) @db.Decimal(12, 3)
+  reorderLevel  Decimal             @default(0) @db.Decimal(12, 3)
+  isActive      Boolean             @default(true)
+  categoryId    String
+  category      Category            @relation(fields: [categoryId], references: [id])
+  unitId        String
+  unit          Unit                @relation(fields: [unitId], references: [id])
+  movements     InventoryMovement[]
+  purchaseItems PurchaseItem[]
+  saleItems     SaleItem[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([name])
+  @@index([categoryId])
+}
+
+// ─── Parties ─────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id          String     @id @default(cuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  isActive    Boolean    @default(true)
+  purchases   Purchase[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([name])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  firstName String
+  lastName  String
+  email     String?  @unique
+  phone     String?  @unique
+  address   String?
+  notes     String?
+  sales     Sale[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([lastName, firstName])
+}
+
+// ─── Stock ───────────────────────────────────────────────────────────────────
+
+/// Append-only stock ledger. quantity is signed: positive adds stock, negative removes it.
+model InventoryMovement {
+  id            String            @id @default(cuid())
+  productId     String
+  product       Product           @relation(fields: [productId], references: [id])
+  type          StockMovementType
+  quantity      Decimal           @db.Decimal(12, 3)
+  /// Product.stockQuantity after this movement was applied.
+  balanceAfter  Decimal           @db.Decimal(12, 3)
+  /// Source document, e.g. referenceType "Sale" + the sale id.
+  referenceType String?
+  referenceId   String?
+  note          String?
+  userId        String?
+  user          User?             @relation(fields: [userId], references: [id])
+  createdAt     DateTime          @default(now())
+
+  @@index([productId, createdAt])
+  @@index([referenceType, referenceId])
+}
+
+// ─── Trading ─────────────────────────────────────────────────────────────────
+
+model Purchase {
+  id          String         @id @default(cuid())
+  reference   String         @unique
+  supplierId  String
+  supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  status      PurchaseStatus @default(DRAFT)
+  subtotal    Decimal        @db.Decimal(12, 2)
+  tax         Decimal        @default(0) @db.Decimal(12, 2)
+  total       Decimal        @db.Decimal(12, 2)
+  note        String?
+  items       PurchaseItem[]
+  createdById String?
+  createdBy   User?          @relation(fields: [createdById], references: [id])
+  orderedAt   DateTime?
+  receivedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([supplierId])
+  @@index([status, createdAt])
+}
+
+model PurchaseItem {
+  id         String   @id @default(cuid())
+  purchaseId String
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  quantity   Decimal  @db.Decimal(12, 3)
+  unitCost   Decimal  @db.Decimal(12, 2)
+  total      Decimal  @db.Decimal(12, 2)
+
+  @@index([productId])
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  reference     String        @unique
+  customerId    String?
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  cashierId     String?
+  cashier       User?         @relation(fields: [cashierId], references: [id])
+  status        SaleStatus    @default(COMPLETED)
+  paymentMethod PaymentMethod @default(CASH)
+  subtotal      Decimal       @db.Decimal(12, 2)
+  discount      Decimal       @default(0) @db.Decimal(12, 2)
+  tax           Decimal       @default(0) @db.Decimal(12, 2)
+  total         Decimal       @db.Decimal(12, 2)
+  amountPaid    Decimal       @db.Decimal(12, 2)
+  changeDue     Decimal       @default(0) @db.Decimal(12, 2)
+  note          String?
+  refundedAt    DateTime?
+  refundReason  String?
+  items         SaleItem[]
+  soldAt        DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([soldAt])
+  @@index([customerId])
+  @@index([cashierId])
+}
+
+model SaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  sale      Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  /// Snapshot of the product name at sale time, so receipts survive renames.
+  name      String
+  quantity  Decimal @db.Decimal(12, 3)
+  unitPrice Decimal @db.Decimal(12, 2)
+  /// Snapshot of the product cost at sale time, for profit reporting.
+  unitCost  Decimal @default(0) @db.Decimal(12, 2)
+  discount  Decimal @default(0) @db.Decimal(12, 2)
+  tax       Decimal @default(0) @db.Decimal(12, 2)
+  total     Decimal @db.Decimal(12, 2)
+
+  @@index([productId])
+}
+
+// ─── Operations ──────────────────────────────────────────────────────────────
+
+model Expense {
+  id          String   @id @default(cuid())
+  description String
+  category    String
+  amount      Decimal  @db.Decimal(12, 2)
+  spentAt     DateTime @default(now())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([spentAt])
+  @@index([category])
+}
+
+model FinanceTransaction {
+  id          String          @id @default(cuid())
+  type        TransactionType
+  description String
+  amount      Decimal         @db.Decimal(12, 2)
+  /// Source document, e.g. sourceType "Sale" + the sale id.
+  sourceType  String?
+  sourceId    String?
+  occurredAt  DateTime        @default(now())
+  createdAt   DateTime        @default(now())
+
+  @@index([occurredAt])
+  @@index([sourceType, sourceId])
+}
+
+/// Counters for human-readable document numbers (e.g. SAL-20261203-0001).
+model Sequence {
+  key   String @id
+  value Int    @default(0)
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}
