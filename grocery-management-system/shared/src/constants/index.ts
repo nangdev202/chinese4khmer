@@ -2,6 +2,33 @@ export const API_PREFIX = "/api";
 
 export const APP_NAME = "Grocery Management";
 
+export const AUTH_COOKIE = "gms_session";
+
+export const EXPENSE_CATEGORIES = [
+  "Rent",
+  "Utilities",
+  "Wages",
+  "Supplies",
+  "Maintenance",
+  "Marketing",
+  "Transport",
+  "Taxes & fees",
+  "Other",
+] as const;
+
+export const PAYMENT_METHODS = ["CASH", "CARD", "MOBILE", "OTHER"] as const;
+
+export const DEFAULT_STORE_SETTINGS = {
+  storeName: "Green Grocer",
+  address: "",
+  phone: "",
+  email: "",
+  currency: "USD",
+  locale: "en-US",
+  receiptFooter: "Thank you for shopping with us!",
+  lowStockAlerts: true,
+};
+
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 
