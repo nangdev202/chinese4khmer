@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type { ComponentType } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { authApi, ordersApi, paymentsApi, walletApi } from '../api'
+import { CartContext } from './cartContext'
+import { FavoritesProvider } from './FavoritesProvider'
 import { PageLoading } from '../components/ui/PageLoading'
 import { preferredPaymentCurrency } from '../hooks/useBakongPayment'
 import { useCart } from '../hooks/useCart'
@@ -51,6 +53,7 @@ const AdminPromotionsPage = lazyPage(() => import('../pages/admin/AdminPromotion
 const AdminPromotionEditorPage = lazyPage(() => import('../pages/admin/AdminPromotionsPage'), 'AdminPromotionEditorPage')
 const AdminReportsPage = lazyPage(() => import('../pages/admin/AdminReportsPage'), 'AdminReportsPage')
 const AdminPosPage = lazyPage(() => import('../pages/admin/AdminPosPage'), 'AdminPosPage')
+const AdminSuppliersExpensesPage = lazyPage(() => import('../pages/admin/AdminSuppliersExpensesPage'), 'AdminSuppliersExpensesPage')
 
 /** Old URLs (/orders, /profile, /wishlist) now live in the account panel; keep links working. */
 function RedirectTo({ to }: { to: string }) {
@@ -75,6 +78,11 @@ export function AppRoutes() {
 
   const updateOrderPaymentStatus = useCallback((orderId: string, status: StoreOrder['status']) => {
     setOrders((current) => current.map((order) => order.id === orderId ? { ...order, status } : order))
+  }, [])
+
+  /** Applies an order the API returned (paid from wallet, cancelled), keeping client-only fields. */
+  const updateOrder = useCallback((updated: StoreOrder) => {
+    setOrders((current) => current.map((order) => order.id === updated.id ? { ...order, ...updated } : order))
   }, [])
 
   useEffect(() => {
@@ -163,6 +171,8 @@ export function AppRoutes() {
 
   return (
     <SessionContext.Provider value={session}>
+    <CartContext.Provider value={cart}>
+    <FavoritesProvider customer={customer}>
     <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route
@@ -214,8 +224,8 @@ export function AppRoutes() {
             }
             index
           />
-          <Route element={<AccountOrdersPage onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders" />
-          <Route element={<AccountOrderDetailPage onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders/:orderId" />
+          <Route element={<AccountOrdersPage onOrderChange={updateOrder} onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders" />
+          <Route element={<AccountOrderDetailPage onOrderChange={updateOrder} onPaymentStatusChange={updateOrderPaymentStatus} orders={orders} />} path="orders/:orderId" />
           <Route element={<AccountWishlistPage />} path="wishlist" />
           <Route element={<AccountSupportPage orders={orders} />} path="support" />
           <Route element={<AccountTicketPage />} path="support/:ticketId" />
@@ -243,11 +253,14 @@ export function AppRoutes() {
           <Route element={<AdminPromotionEditorPage />} path="promotions/:promotionId" />
           <Route element={<AdminReportsPage />} path="reports" />
           <Route element={<AdminPosPage />} path="pos" />
+          <Route element={<AdminSuppliersExpensesPage />} path="suppliers-expenses" />
           <Route element={<AdminInventoryDetailPage />} path="inventory/:productId" />
         </Route>
         <Route element={<NotFoundPage />} path="*" />
       </Routes>
     </Suspense>
+    </FavoritesProvider>
+    </CartContext.Provider>
     </SessionContext.Provider>
   )
 }

@@ -266,6 +266,105 @@ export const orderRepository = {
     }
   },
 
+  /**
+   * Pays an existing unpaid purchase from the customer's wallet, atomically: debits the balance,
+   * marks the order paid, records payment.paid and takes stock. Lock order: order row, then user
+   * row (same as settleAttempt), so it cannot deadlock with a provider settling the same order.
+   */
+  async payWithWallet(orderId: string, userId: string): Promise<OrderSummary> {
+    const numericOrderId = parseOrderId(orderId)
+    const numericUserId = parseOrderId(userId)
+    if (!numericOrderId || !numericUserId) throw new HttpError(404, 'Order not found')
+    const connection = await (await getMySQLPool()).getConnection()
+    try {
+      await connection.beginTransaction()
+      const [locked] = await connection.execute<OrderRow[]>(
+        'SELECT * FROM orders WHERE id = ? AND userId = ? FOR UPDATE',
+        [numericOrderId, numericUserId],
+      )
+      const current = locked[0]
+      if (!current) throw new HttpError(404, 'Order not found')
+      if (current.orderType === 'wallet_topup') throw new HttpError(400, 'Wallet top-ups cannot be paid from the wallet')
+      if (current.status !== 'Awaiting payment') throw new HttpError(409, 'This order is not awaiting payment')
+      const total = Number(current.total)
+      const balance = await lockWalletBalance(connection, numericUserId)
+      if (balance < total) throw new HttpError(409, 'Wallet balance is insufficient')
+      await insertWalletEntry(connection, {
+        userId: numericUserId,
+        amount: -total,
+        entryType: 'purchase',
+        description: `Purchase order #${numericOrderId}`,
+        orderId: numericOrderId,
+        idempotencyKey: `purchase:${numericOrderId}`,
+      })
+      await connection.execute(
+        "UPDATE orders SET status = 'Paid', paidAt = NOW(), paymentMethod = 'wallet' WHERE id = ?",
+        [numericOrderId],
+      )
+      await recordOrderEvent(connection, {
+        orderId: numericOrderId,
+        type: 'payment.paid',
+        fromStatus: 'Awaiting payment',
+        toStatus: 'Paid',
+        paymentMethod: 'wallet',
+        amount: total,
+        currency: 'USD',
+        source: 'customer',
+        actorUserId: numericUserId,
+        message: 'Paid from wallet balance',
+      })
+      await inventoryRepository.consumeForOrder(connection, numericOrderId, 'wallet')
+      const [rows] = await connection.execute<OrderRow[]>('SELECT * FROM orders WHERE id = ?', [numericOrderId])
+      await connection.commit()
+      return toOrder(rows[0]!)
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
+  /**
+   * Customer cancels their own unpaid order (→ Failed), which frees any coupon use it held.
+   * Open payment attempts are left alone: a payment that still lands settles the order as usual.
+   */
+  async cancelByCustomer(orderId: string, userId: string): Promise<OrderSummary> {
+    const numericOrderId = parseOrderId(orderId)
+    const numericUserId = parseOrderId(userId)
+    if (!numericOrderId || !numericUserId) throw new HttpError(404, 'Order not found')
+    const connection = await (await getMySQLPool()).getConnection()
+    try {
+      await connection.beginTransaction()
+      const [locked] = await connection.execute<OrderRow[]>(
+        'SELECT * FROM orders WHERE id = ? AND userId = ? FOR UPDATE',
+        [numericOrderId, numericUserId],
+      )
+      const current = locked[0]
+      if (!current) throw new HttpError(404, 'Order not found')
+      if (current.status !== 'Awaiting payment') throw new HttpError(409, 'Only unpaid orders can be cancelled')
+      await connection.execute("UPDATE orders SET status = 'Failed' WHERE id = ?", [numericOrderId])
+      await recordOrderEvent(connection, {
+        orderId: numericOrderId,
+        type: 'order.status_changed',
+        fromStatus: 'Awaiting payment',
+        toStatus: 'Failed',
+        paymentMethod: (current.paymentMethod as PaymentMethod | null) ?? null,
+        source: 'customer',
+        actorUserId: numericUserId,
+        message: 'Cancelled by customer',
+      })
+      const [rows] = await connection.execute<OrderRow[]>('SELECT * FROM orders WHERE id = ?', [numericOrderId])
+      await connection.commit()
+      return toOrder(rows[0]!)
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
+  },
+
   async listByUser(userId: string): Promise<OrderSummary[]> {
     const numericUserId = parseOrderId(userId)
     if (!numericUserId) return []

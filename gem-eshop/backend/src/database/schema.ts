@@ -73,6 +73,33 @@ export async function ensureSchema() {
   await ensureColumn(connection, 'users', 'lastLoginAt', 'DATETIME NULL')
 
   await connection.query(`
+    CREATE TABLE IF NOT EXISTS suppliers (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      contactName VARCHAR(100) NULL,
+      phone VARCHAR(50) NULL,
+      email VARCHAR(254) NULL,
+      address VARCHAR(500) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY idx_suppliers_status_name (status, name)
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS expense_categories (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(100) NOT NULL UNIQUE,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB
+  `)
+  await connection.execute(
+    `INSERT IGNORE INTO expense_categories (name) VALUES
+      ('Rent'), ('Utilities'), ('Transport'), ('Salaries'), ('Packaging'), ('Other')`,
+  )
+
+  await connection.query(`
     CREATE TABLE IF NOT EXISTS categories (
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(50) NOT NULL UNIQUE,
@@ -141,6 +168,82 @@ export async function ensureSchema() {
       ],
     )
   }
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS purchase_orders (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      supplierId INT NOT NULL,
+      reference VARCHAR(100) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'draft',
+      currency CHAR(3) NOT NULL DEFAULT 'USD',
+      exchangeRate DECIMAL(12, 4) NOT NULL DEFAULT 1,
+      subtotal DECIMAL(14, 2) NOT NULL DEFAULT 0,
+      total DECIMAL(14, 2) NOT NULL DEFAULT 0,
+      paidAmount DECIMAL(14, 2) NOT NULL DEFAULT 0,
+      notes VARCHAR(1000) NULL,
+      orderedAt DATETIME NULL,
+      receivedAt DATETIME NULL,
+      createdBy INT NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY idx_purchase_supplier_status (supplierId, status),
+      KEY idx_purchase_created (createdAt),
+      CONSTRAINT fk_purchase_supplier FOREIGN KEY (supplierId) REFERENCES suppliers(id),
+      CONSTRAINT fk_purchase_creator FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS purchase_items (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      purchaseId INT NOT NULL,
+      productId VARCHAR(100) NOT NULL,
+      quantity INT NOT NULL,
+      unitCost DECIMAL(14, 2) NOT NULL,
+      totalCost DECIMAL(14, 2) NOT NULL,
+      receivedQuantity INT NOT NULL DEFAULT 0,
+      KEY idx_purchase_items_purchase (purchaseId),
+      KEY idx_purchase_items_product (productId),
+      CONSTRAINT fk_purchase_item_purchase FOREIGN KEY (purchaseId) REFERENCES purchase_orders(id) ON DELETE CASCADE,
+      CONSTRAINT fk_purchase_item_product FOREIGN KEY (productId) REFERENCES products(id)
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS purchase_payments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      purchaseId INT NOT NULL,
+      amount DECIMAL(14, 2) NOT NULL,
+      currency CHAR(3) NOT NULL,
+      method VARCHAR(30) NOT NULL DEFAULT 'cash',
+      reference VARCHAR(255) NULL,
+      paidBy INT NULL,
+      paidAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_purchase_payments_purchase (purchaseId, paidAt),
+      CONSTRAINT fk_purchase_payment_purchase FOREIGN KEY (purchaseId) REFERENCES purchase_orders(id) ON DELETE CASCADE,
+      CONSTRAINT fk_purchase_payment_actor FOREIGN KEY (paidBy) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
+
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      categoryId INT NOT NULL,
+      amount DECIMAL(14, 2) NOT NULL,
+      currency CHAR(3) NOT NULL DEFAULT 'USD',
+      exchangeRate DECIMAL(12, 4) NOT NULL DEFAULT 1,
+      description VARCHAR(1000) NOT NULL,
+      expenseDate DATE NOT NULL,
+      paymentMethod VARCHAR(30) NOT NULL DEFAULT 'cash',
+      reference VARCHAR(255) NULL,
+      createdBy INT NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_expenses_date (expenseDate),
+      KEY idx_expenses_category_date (categoryId, expenseDate),
+      CONSTRAINT fk_expense_category FOREIGN KEY (categoryId) REFERENCES expense_categories(id),
+      CONSTRAINT fk_expense_actor FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB
+  `)
 
   await connection.query(`
     CREATE TABLE IF NOT EXISTS orders (
@@ -415,6 +518,25 @@ export async function ensureSchema() {
       day DATE PRIMARY KEY,
       requests INT NOT NULL DEFAULT 0,
       updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB
+  `)
+
+  // One row per Bakong API request: why it was sent and what came back. Explains the daily usage
+  // in the admin panel and remembers that the batched lookup is refused, across restarts.
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS bakong_api_requests (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      day DATE NOT NULL,
+      kind VARCHAR(16) NOT NULL,
+      endpoint VARCHAR(48) NOT NULL,
+      qrCount INT NOT NULL DEFAULT 1,
+      outcome VARCHAR(16) NOT NULL,
+      httpStatus INT NULL,
+      message VARCHAR(255) NULL,
+      orderIds VARCHAR(255) NULL,
+      createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_bakong_requests_day (day, id),
+      KEY idx_bakong_requests_outcome (endpoint, outcome, createdAt)
     ) ENGINE=InnoDB
   `)
 

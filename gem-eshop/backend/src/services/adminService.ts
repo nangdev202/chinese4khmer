@@ -2,6 +2,7 @@ import type { RowDataPacket } from 'mysql2/promise'
 import { env } from '../config/env.js'
 import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
+import { BaseService } from './baseService.js'
 import { notificationRepository } from '../repositories/notificationRepository.js'
 import { productAdminRepository, type ProductInput } from '../repositories/productAdminRepository.js'
 import { statsRepository } from '../repositories/statsRepository.js'
@@ -64,6 +65,8 @@ export const adminService = {
         checksPausedUntil: budget?.exhausted ? budget.resetsAt : undefined,
         // Today's Bakong API requests (Cambodia day) and how they are being paced.
         checks: budget,
+        // Batched lookup availability, any failure pause, and today's request log.
+        checker: configured ? await bakongChecker.status() : undefined,
       },
       card: { configured: stripePayments.isConfigured(), webhook: Boolean(env.STRIPE_WEBHOOK_SECRET) },
       telegram: {
@@ -160,6 +163,8 @@ export const adminService = {
     const user = await userRepository.findAdminView(id)
     if (!user) throw new HttpError(404, 'User not found')
     const wallet = await walletRepository.adjust(id, actorUserId, amount, description, requestId)
+    const base = new BaseService()
+    await base.auditAction(actorUserId, 'user', id, 'wallet_adjusted', `amount: ${amount}, description: ${description}`)
     return { user, orders: (await orderRepository.search({ userId: id, page: 1, pageSize: 10 })).items, wallet }
   },
 

@@ -21,6 +21,7 @@ import type { Category, StoreCustomer } from '../../types/store'
 import { useLanguage } from '../../i18n'
 import { ApiRequestError } from '../../api'
 import { useStoreSettings } from '../../hooks/useStoreSettings'
+import { useFavorites } from '../../app/favoritesContext'
 
 type StoreHeaderProps = {
   cartCount: number
@@ -49,6 +50,7 @@ export function StoreHeader({
   const [logoutError, setLogoutError] = useState('')
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const { language, setLanguage, t } = useLanguage()
+  const favorites = useFavorites()
   const storeSettings = useStoreSettings()
 
   async function handleLogout() {
@@ -175,6 +177,16 @@ export function StoreHeader({
             >
               {language === 'en' ? 'KH' : 'EN'}
             </button>
+            <Link
+              aria-label={t('openFavorites', { count: favorites.count })}
+              className={`header-favorites${favorites.count ? ' has-items' : ''}`}
+              state={customer ? undefined : { from: '/account/wishlist' }}
+              title={t('wishlistTitle')}
+              to={customer ? '/account/wishlist' : '/login'}
+            >
+              <Heart size={18} fill={favorites.count ? 'currentColor' : 'none'} />
+              {favorites.count > 0 && <b>{favorites.count}</b>}
+            </Link>
             <button
               aria-label={t('openCart', { count: cartCount })}
               className="cart-button"

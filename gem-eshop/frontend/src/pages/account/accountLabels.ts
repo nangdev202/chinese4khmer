@@ -1,7 +1,7 @@
 import type { TimelineEntry } from '../../components/panel/Timeline'
 import type { TranslationKey } from '../../i18n/translations'
 import type { OrderEvent, TicketStatus } from '../../types/admin'
-import type { StoreOrder } from '../../types/store'
+import type { OrderPaymentMethod, StoreOrder } from '../../types/store'
 
 type Translate = (key: TranslationKey, replacements?: Record<string, string | number>) => string
 
@@ -9,6 +9,14 @@ export const orderStatusKey: Record<StoreOrder['status'], TranslationKey> = {
   'Awaiting payment': 'statusPending',
   Paid: 'statusPaid',
   Failed: 'statusFailed',
+}
+
+export const methodKey: Record<OrderPaymentMethod, TranslationKey> = {
+  khqr: 'khqrPayment',
+  card: 'cardPayment',
+  telegram: 'telegramPayment',
+  wallet: 'walletPayment',
+  cash: 'cashPayment',
 }
 
 export const ticketStatusKey: Record<TicketStatus, TranslationKey> = {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, BadgePercent, BarChart3, Boxes, Calculator, CreditCard, FileBarChart, LifeBuoy, LogOut, Package, PackageCheck, Search, Settings, ShoppingCart, Store, Users } from 'lucide-react'
+import { Activity, BadgePercent, BarChart3, Boxes, Calculator, CreditCard, FileBarChart, LifeBuoy, LogOut, Package, PackageCheck, Search, Settings, ShoppingCart, Store, Users, Warehouse } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { adminApi } from '../../api'
 import { useSession } from '../../app/sessionContext'
@@ -123,6 +123,9 @@ export function AdminLayout() {
           { to: '/admin/products', label: 'Products', icon: Package },
           { to: '/admin/inventory', label: 'Inventory', icon: Boxes, badge: badges.stock },
           { to: '/admin/promotions', label: 'Promotions', icon: BadgePercent },
+        ] },
+        { id: 'procurement', label: 'Procurement', items: [
+          { to: '/admin/suppliers-expenses', label: 'Suppliers & expenses', icon: Warehouse },
         ] },
         { id: 'customers', label: 'Customers', items: [
           { to: '/admin/customers', label: 'Customers', icon: Users },

@@ -71,7 +71,25 @@ export class BakongQuotaError extends HttpError {
 }
 
 /** Bakong answered the batched lookup in a way this client does not understand. */
-export class BakongBulkUnsupportedError extends Error {}
+export class BakongBulkUnsupportedError extends Error {
+  constructor(message: string, readonly httpStatus?: number) {
+    super(message)
+  }
+}
+
+/** Bakong refused the API token (expired or revoked). Retrying will not help until it is renewed. */
+export class BakongTokenError extends HttpError {
+  constructor(readonly httpStatus?: number) {
+    super(502, 'Bakong rejected the API token. Renew BAKONG_API_TOKEN at https://api-bakong.nbc.gov.kh and restart the server.')
+  }
+}
+
+/** An HTTP-level failure (network, timeout, non-2xx), with the status when there was one. */
+export class BakongHttpError extends HttpError {
+  constructor(message: string, readonly httpStatus?: number) {
+    super(502, message)
+  }
+}
 
 /** Most md5s Bakong accepts in one check_transaction_by_md5_list request. */
 export const BAKONG_BULK_LIMIT = 50
@@ -93,7 +111,7 @@ function throwForCommonErrors(result: { errorCode?: number | null; responseMessa
     throw new BakongQuotaError()
   }
   if (result.errorCode === 6 || /unauthori[sz]ed|token/i.test(result.responseMessage)) {
-    throw new HttpError(502, 'Bakong rejected the API token. Renew BAKONG_API_TOKEN at https://api-bakong.nbc.gov.kh and restart the server.')
+    throw new BakongTokenError()
   }
 }
 
@@ -116,21 +134,20 @@ async function post(path: string, body: unknown, options: { token?: string; time
     })
   } catch (error) {
     const timedOut = error instanceof Error && error.name === 'TimeoutError'
-    throw new HttpError(
-      502,
+    throw new BakongHttpError(
       timedOut
         ? 'Bakong did not respond in time. The Bakong API only accepts requests from Cambodian IP addresses.'
         : 'Could not reach the Bakong API. Check the server network connection and BAKONG_API_URL.',
     )
   }
-  if (response.status === 401 || response.status === 403) {
-    throw new HttpError(502, 'Bakong rejected the API token. Renew BAKONG_API_TOKEN at https://api-bakong.nbc.gov.kh and restart the server.')
-  }
+  // 401 is a bad token. 403 can also be an endpoint this token may not use (e.g. the batched
+  // lookup), so callers decide what it means; see checkTransactionsByMd5List.
+  if (response.status === 401) throw new BakongTokenError(401)
   if (!response.ok) {
-    throw new HttpError(502, `Bakong request failed with HTTP ${response.status}`)
+    throw new BakongHttpError(`Bakong request failed with HTTP ${response.status}`, response.status)
   }
   const parsed = envelopeSchema.safeParse(await response.json().catch(() => null))
-  if (!parsed.success) throw new HttpError(502, 'Bakong returned an unexpected response')
+  if (!parsed.success) throw new BakongHttpError('Bakong returned an unexpected response', response.status)
   return parsed.data
 }
 
@@ -138,7 +155,14 @@ export const bakongClient = {
   /** Looks up the transfer (if any) made against a generated KHQR, identified by the QR's md5. */
   async checkTransactionByMd5(md5: string, token: string): Promise<TransactionLookup> {
     if (bakongChecksPaused()) throw new BakongQuotaError()
-    const result = await post('check_transaction_by_md5', { md5 }, { token })
+    let result: Awaited<ReturnType<typeof post>>
+    try {
+      result = await post('check_transaction_by_md5', { md5 }, { token })
+    } catch (error) {
+      // The single lookup is the basic endpoint every token may use: 403 here means the token.
+      if (error instanceof BakongHttpError && error.httpStatus === 403) throw new BakongTokenError(403)
+      throw error
+    }
     if (result.responseCode === 0) {
       const transaction = transactionSchema.safeParse(result.data)
       if (!transaction.success) throw new HttpError(502, 'Bakong response omitted transaction details')
@@ -167,8 +191,13 @@ export const bakongClient = {
     try {
       result = await post('check_transaction_by_md5_list', md5s, { token })
     } catch (error) {
-      if (error instanceof HttpError && /HTTP 4\d\d|unexpected response/.test(error.message)) {
-        throw new BakongBulkUnsupportedError(error.message)
+      // Tokens without access to the batched lookup get 403 (or 404/405 from the gateway), which
+      // is not a token problem: fall back to single lookups.
+      if (error instanceof BakongHttpError && (
+        (error.httpStatus !== undefined && error.httpStatus >= 400 && error.httpStatus < 500) ||
+        /unexpected response/.test(error.message)
+      )) {
+        throw new BakongBulkUnsupportedError(error.message, error.httpStatus)
       }
       throw error
     }

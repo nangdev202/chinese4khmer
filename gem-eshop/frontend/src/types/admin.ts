@@ -164,6 +164,57 @@ export type PaymentsSummary = {
 export type CustomersSummary = { total: number; new30Days: number; admins: number; suspended: number; buyers: number }
 export type SupportSummary = { total: number; open: number; answered: number; closed: number }
 
+export type Supplier = {
+  id: number
+  name: string
+  contactName?: string
+  phone?: string
+  email?: string
+  address?: string
+  status: 'active' | 'inactive'
+  purchaseCount: number
+  outstanding: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type SupplierInput = {
+  name: string
+  contactName?: string
+  phone?: string
+  email?: string
+  address?: string
+  status: 'active' | 'inactive'
+}
+
+export type ExpenseCategory = { id: number; name: string }
+
+export type Expense = {
+  id: number
+  categoryId: number
+  categoryName: string
+  amount: number
+  currency: 'USD' | 'KHR'
+  exchangeRate: number
+  description: string
+  expenseDate: string
+  paymentMethod: string
+  reference?: string
+  createdByName?: string
+  createdAt: string
+}
+
+export type ExpenseInput = {
+  categoryId: number
+  amount: number
+  currency: 'USD' | 'KHR'
+  exchangeRate: number
+  description: string
+  expenseDate: string
+  paymentMethod: 'cash' | 'bank' | 'card' | 'other'
+  reference?: string
+}
+
 export type StockMovement = {
   id: string
   delta: number
@@ -240,6 +291,12 @@ export type Integrations = {
     checksPausedUntil?: string
     /** Today's Bakong API requests (Cambodia day) and pacing. */
     checks?: { day: string; used: number; limit: number; paced: number; headroom: number; reserve: number; exhausted: boolean; resetsAt: string; intervalSeconds: number | null }
+    checker?: {
+      batchLookup: 'available' | 'unavailable' | 'unknown'
+      pausedUntil?: string
+      pauseReason?: string
+      requests: BakongRequestLog[]
+    }
   }
   card: { configured: boolean; webhook: boolean }
   telegram: { configured: boolean; currency: string; updates: string }
@@ -374,4 +431,18 @@ export type SalesReport = {
   }[]
   transactionsTruncated: boolean
   generatedAt: string
+}
+
+/** One Bakong API request: why it was sent and what came back. */
+export type BakongRequestLog = {
+  id: string
+  /** priority: a person asked · essential: after-expiry check · scheduled: background */
+  kind: 'priority' | 'essential' | 'scheduled' | string
+  endpoint: string
+  qrCount: number
+  outcome: 'ok' | 'error' | 'unsupported' | 'quota' | 'token'
+  httpStatus?: number
+  message?: string
+  orderIds?: string
+  createdAt: string
 }

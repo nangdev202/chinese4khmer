@@ -71,6 +71,13 @@ adminRoutes.delete('/promotions/:promotionId', asyncHandler(adminController.dele
 adminRoutes.get('/settings/store', asyncHandler(adminController.storeSettings))
 adminRoutes.put('/settings/store', asyncHandler(adminController.updateStoreSettings))
 
+adminRoutes.get('/suppliers', asyncHandler(adminController.listSuppliers))
+adminRoutes.post('/suppliers', asyncHandler(adminController.createSupplier))
+adminRoutes.put('/suppliers/:supplierId', asyncHandler(adminController.updateSupplier))
+adminRoutes.get('/expense-categories', asyncHandler(adminController.expenseCategories))
+adminRoutes.get('/expenses', asyncHandler(adminController.listExpenses))
+adminRoutes.post('/expenses', asyncHandler(adminController.createExpense))
+
 adminRoutes.get('/export/orders.csv', asyncHandler(adminController.exportOrders))
 adminRoutes.get('/export/payments.csv', asyncHandler(adminController.exportPayments))
 adminRoutes.get('/export/customers.csv', asyncHandler(adminController.exportCustomers))

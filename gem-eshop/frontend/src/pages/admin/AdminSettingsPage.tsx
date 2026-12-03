@@ -28,7 +28,9 @@ function BakongUsage({ checks }: { checks: NonNullable<Integrations['khqr']['che
     ? `Limit reached: automatic KHQR confirmation resumes ${formatDateTime(checks.resetsAt)}. Confirm payments manually until then.`
     : checks.intervalSeconds === null
       ? 'Ahead of pace: only last-chance checks and customer requests until the budget catches up.'
-      : `Re-checking open QRs every ${checks.intervalSeconds}s while customers watch; instant check when they come back from their bank app.`
+      : checks.headroom < 6
+        ? 'Budget getting tight: open QRs are checked at 2 and 5 minutes, then once after they expire.'
+        : 'Open QRs are checked a few times in their first 8 minutes (more often while the customer watches), once after expiry, and right away when the customer comes back from their bank app.'
   return (
     <span className={`bakong-usage${checks.exhausted ? ' is-exhausted' : ''}`}>
       <span className="bakong-usage-line">
@@ -39,6 +41,60 @@ function BakongUsage({ checks }: { checks: NonNullable<Integrations['khqr']['che
         <span className="bakong-usage-pace" style={{ left: `${paced}%` }} title="Budget the day's pace allows so far" />
       </span>
       <span className="bakong-usage-line">{pace}</span>
+    </span>
+  )
+}
+
+const KIND_LABELS: Record<string, string> = {
+  priority: 'Customer asked',
+  essential: 'After expiry',
+  scheduled: 'Background',
+}
+
+const OUTCOME_STATUS: Record<string, string> = { ok: 'Paid', error: 'Failed', unsupported: 'Pending', quota: 'Failed', token: 'Failed' }
+
+/** How KHQR checks are running and today's request log, so the daily usage can be explained. */
+function BakongChecker({ checker }: { checker: NonNullable<Integrations['khqr']['checker']> }) {
+  const counts = checker.requests.reduce<Record<string, number>>((all, request) => {
+    all[request.kind] = (all[request.kind] ?? 0) + 1
+    return all
+  }, {})
+  const failed = checker.requests.filter((request) => request.outcome !== 'ok').length
+  return (
+    <span className="bakong-checker">
+      <span className="bakong-usage-line">
+        Batched lookup: <b>{checker.batchLookup === 'available' ? 'on (one request covers every open QR)' : checker.batchLookup === 'unavailable' ? 'not allowed for this token (one request per QR)' : 'not tried yet'}</b>
+      </span>
+      {checker.pausedUntil && (
+        <span className="bakong-usage-line bakong-checker-paused">
+          Background checks paused until {formatDateTime(checker.pausedUntil)} after a failed request: {checker.pauseReason}
+        </span>
+      )}
+      {checker.requests.length > 0 && (
+        <details className="bakong-log">
+          <summary>
+            Today's requests: {Object.entries(counts).map(([kind, count]) => `${count} ${KIND_LABELS[kind]?.toLowerCase() ?? kind}`).join(' · ')}
+            {failed > 0 && <b> · {failed} failed</b>}
+          </summary>
+          <table className="panel-table panel-table-compact">
+            <thead><tr><th>Time</th><th>Why</th><th>QRs</th><th>Orders</th><th>Result</th></tr></thead>
+            <tbody>
+              {checker.requests.map((request) => (
+                <tr key={request.id}>
+                  <td>{new Date(request.createdAt).toLocaleTimeString()}</td>
+                  <td>{KIND_LABELS[request.kind] ?? request.kind}</td>
+                  <td>{request.endpoint.endsWith('_list') ? `${request.qrCount} (batch)` : request.qrCount}</td>
+                  <td>{request.orderIds?.split(',').map((id) => <Link key={id} to={`/admin/orders/${id}`}>#{id} </Link>)}</td>
+                  <td>
+                    <StatusBadge label={request.outcome === 'ok' ? 'OK' : request.outcome} status={OUTCOME_STATUS[request.outcome] ?? 'Failed'} />
+                    {request.message && <small>{request.httpStatus ? `HTTP ${request.httpStatus} · ` : ''}{request.message}</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </span>
   )
 }
@@ -167,6 +223,7 @@ export function AdminSettingsPage() {
                     ? <>
                         {config.khqr.merchantName ?? 'Merchant'} · {config.khqr.currencies.join(', ')}
                         {config.khqr.checks && <BakongUsage checks={config.khqr.checks} />}
+                        {config.khqr.checker && <BakongChecker checker={config.khqr.checker} />}
                       </>
                     : 'Set BAKONG_API_TOKEN, BAKONG_ACCOUNT_ID and BAKONG_MERCHANT_NAME'}
                   label="Bakong KHQR"

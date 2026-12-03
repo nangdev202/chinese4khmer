@@ -20,7 +20,7 @@ export const walletService = {
     if (!isWholeCents(amount) || amount < 1 || amount > 500) {
       throw new HttpError(400, 'Top-ups must be between $1 and $500, in whole cents')
     }
-    const orderId = await walletRepository.createTopup(userId, toCents(amount), method)
+    const orderId = await walletRepository.createTopup(userId, amount, method)
     flushOrderEvents()
     const order = await orderRepository.findById(orderId)
     if (!order) throw new HttpError(500, 'Wallet top-up order could not be loaded')

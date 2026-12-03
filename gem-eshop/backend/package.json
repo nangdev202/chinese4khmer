@@ -20,7 +20,8 @@
     "migrate": "tsx src/scripts/migrate.ts",
     "bakong:check": "tsx src/scripts/bakongCheck.ts",
     "admin:grant": "tsx src/scripts/grantAdmin.ts",
-    "migrate:prod": "node dist/scripts/migrate.js"
+    "migrate:prod": "node dist/scripts/migrate.js",
+    "nodemon": "nodemon --watch src --ext ts,js,json,mjs --ignore src/data --legacy-watch --run src/index.ts"
   },
   "dependencies": {
     "@supabase/server": "^1.10.0",
@@ -45,6 +46,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.6",
+    "nodemon": "^3.1.14",
     "oxlint": "^1.94.0",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2"

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { env } from '../config/env.js'
 import { HttpError } from '../errors/httpError.js'
 import { orderService } from '../services/orderService.js'
+import { paymentRepository } from '../repositories/paymentRepository.js'
 import { khqrPayments } from '../services/payments/khqrPayments.js'
 import { paymentService } from '../services/payments/paymentService.js'
 import { stripePayments } from '../services/payments/stripePayments.js'
@@ -30,21 +31,11 @@ export const paymentController = {
   async generateQr(req: Request, res: Response) {
     const { orderId, currency } = generateQrBody.parse(req.body)
     const order = await orderService.requireOwnedOrder(orderId, res.locals.user!.userId)
-    const expiry = order.paymentExpiresAt ? Date.parse(order.paymentExpiresAt) : Number.NaN
-    const sameQr = order.paymentMethod === 'khqr' && (order.paymentCurrency ?? 'USD') === currency
-    // Reuse the current QR (same currency) while it has at least 30 seconds left, so refreshes
-    // don't pile up attempts. Switching currency issues a new QR; the old one stays payable.
-    if (order.paymentQr && sameQr && Number.isFinite(expiry) && expiry - Date.now() > 30_000) {
-      res.json({
-        qr: order.paymentQr,
-        reference: order.paymentReference ?? orderId,
-        expiresAt: order.paymentExpiresAt,
-        deeplink: order.paymentDeeplink,
-        merchantName: env.BAKONG_MERCHANT_NAME,
-        currency,
-        amount: order.paymentAmount ?? order.total,
-        ...(currency === 'KHR' ? { exchangeRate: env.BAKONG_KHR_PER_USD } : {}),
-      })
+    // Reuse a QR in this currency that is still payable for at least a minute, so refreshes and
+    // switching USD ⇄ KHR don't pile up QRs (each open QR has to be checked with Bakong).
+    const reusable = await paymentRepository.reuseKhqrAttempt(orderId, currency, 60_000)
+    if (reusable) {
+      res.json({ ...reusable, merchantName: env.BAKONG_MERCHANT_NAME, currency })
       return
     }
     res.json(await khqrPayments.generate(orderId, order.total, currency))

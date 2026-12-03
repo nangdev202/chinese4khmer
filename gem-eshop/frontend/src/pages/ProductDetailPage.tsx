@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, ExternalLink, Heart, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Share2, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AccountPageFrame } from '../components/layout/AccountPageFrame'
 import { CartDrawer } from '../components/features/CartDrawer'
@@ -7,7 +7,11 @@ import { PageLoading } from '../components/ui/PageLoading'
 import { ProductArt } from '../components/ui/ProductArt'
 import type { CartItem, Product } from '../types/store'
 import { useLanguage } from '../i18n'
-import { catalogApi, wishlistApi } from '../api'
+import { catalogApi } from '../api'
+import { FavoriteButton } from '../components/features/FavoriteButton'
+import { RecentlyViewedSection } from '../components/sections/RecentlyViewedSection'
+import { recordProductView } from '../hooks/useRecentlyViewed'
+import { savedGameId, splitGameId } from '../utils/savedGameIds'
 import { formatPrice } from '../utils/formatPrice'
 import { originalPrice, saleTag } from '../utils/sale'
 import { groupProductOptions, optionGroupTranslationKeys } from '../utils/productOptions'
@@ -38,6 +42,11 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
         if (active) {
           setProduct(result)
           setSelectedOptionId(result.options?.[0]?.id ?? '')
+          recordProductView(result)
+          // Pre-fill IDs used before for this game; clear any left over from the previous product.
+          const saved = splitGameId(result.category === 'Top-up' ? savedGameId(result.id) : undefined)
+          setPlayerId(saved.playerId)
+          setZoneId(saved.zoneId)
         }
       })
       .catch((requestError: unknown) => {
@@ -48,14 +57,19 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
     }
   }, [productId])
 
-  async function addToWishlist() {
+  async function shareProduct() {
     if (!product) return
-    setError('')
+    const url = window.location.href
     try {
-      await wishlistApi.add(product.id)
-      setNotice(t('wishlistSaved'))
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Unable to update wishlist')
+      if (navigator.share) {
+        await navigator.share({ title: productName(product), url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      setNotice(t('linkCopied'))
+    } catch (shareError) {
+      // Closing the share sheet is not an error worth showing.
+      if ((shareError as { name?: string }).name !== 'AbortError') setNotice(url)
     }
   }
 
@@ -211,8 +225,14 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
                     {soldOut ? t('outOfStock') : <>{t('addToCart')} <ShoppingBag size={16} /></>}
                   </button>
                 )}
-                <button className="button button-light" onClick={() => void addToWishlist()} type="button">
-                  {t('addToWishlist')} <Heart size={16} />
+                <FavoriteButton
+                  onChange={(saved) => setNotice(saved ? t('wishlistSaved') : t('favoriteRemoved'))}
+                  onError={setError}
+                  product={product}
+                  variant="button"
+                />
+                <button aria-label={t('shareProduct')} className="button button-light product-share-button" onClick={() => void shareProduct()} title={t('shareProduct')} type="button">
+                  <Share2 size={16} />
                 </button>
               </div>
               {!canAddToCart && !soldOut && (
@@ -225,6 +245,11 @@ export function ProductDetailPage({ cartItems, onAddToCart, onRemoveFromCart }: 
             </div>
           </article>
         )}
+        <RecentlyViewedSection
+          className="recently-viewed-inline"
+          excludeId={product?.id}
+          onSelect={(item) => navigate(`/products/${encodeURIComponent(item.id)}`)}
+        />
         {cartOpen && (
           <CartDrawer
             items={cartItems}

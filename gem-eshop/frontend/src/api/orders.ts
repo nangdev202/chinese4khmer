@@ -28,6 +28,14 @@ export const ordersApi = {
     }))
     return order
   },
+  /** Pays an unpaid order from the wallet balance; returns the now-paid order. */
+  async payWithWallet(orderId: string) {
+    return (await apiRequest<{ order: StoreOrder }>(`/orders/${encodeURIComponent(orderId)}/pay-with-wallet`, { method: 'POST' })).order
+  },
+  /** Cancels an unpaid order (it becomes Failed). */
+  async cancel(orderId: string) {
+    return (await apiRequest<{ order: StoreOrder }>(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' })).order
+  },
   /** Live prices for the cart: sales plus an optional coupon code. Nothing is reserved. */
   async quote(items: CartItem[], promotionCode?: string) {
     return (await apiRequest<{ quote: CartQuote }>('/orders/quote', jsonBody('POST', {

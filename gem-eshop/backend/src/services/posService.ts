@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { getMySQLPool } from '../database/pool.js'
 import { HttpError } from '../errors/httpError.js'
+import { env } from '../config/env.js'
+import { paymentRepository } from '../repositories/paymentRepository.js'
 import { orderRepository } from '../repositories/orderRepository.js'
 import { userRepository } from '../repositories/userRepository.js'
 import type { PaymentCurrency } from './payments/currency.js'
@@ -90,6 +92,9 @@ export const posService = {
     const order = await orderRepository.findById(orderId)
     if (!order) throw new HttpError(404, 'Order not found')
     if (order.status !== 'Awaiting payment') throw new HttpError(409, 'This order is not awaiting payment')
+    // Same QR again if one in this currency is still payable (every open QR costs Bakong checks).
+    const reusable = await paymentRepository.reuseKhqrAttempt(orderId, currency, 60_000)
+    if (reusable) return { ...reusable, merchantName: env.BAKONG_MERCHANT_NAME, currency }
     return khqrPayments.generate(orderId, order.total, currency)
   },
 

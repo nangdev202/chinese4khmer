@@ -6,6 +6,8 @@ import { estimateRiel } from '../utils/formatPrice'
 import { loadPaymentsConfig } from './usePaymentsConfig'
 
 const POLL_INTERVAL_MS = 4_000
+/** Away from the page at least this long counts as "went to the banking app to pay". */
+const RETURN_MIN_AWAY_MS = 8_000
 const CURRENCY_STORAGE_KEY = 'gemcambo-pay-currency'
 
 /** Store-wide KHQR settings (merchant name, currencies, riel rate). */
@@ -192,9 +194,18 @@ export function useBakongPayment(
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void checkStatus({ silent: true })
     }, POLL_INTERVAL_MS)
-    // Ask Bakong right away when the payer switches back from their banking app.
+    // Ask Bakong right away when the payer switches back from their banking app. A quick glance at
+    // another tab is not a payment: only returns after RETURN_MIN_AWAY_MS ask Bakong (each one
+    // spends a request from the daily budget); shorter ones just read the order.
+    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void checkStatus({ silent: true, returned: true })
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0
+      hiddenAt = 0
+      void checkStatus({ silent: true, returned: away >= RETURN_MIN_AWAY_MS })
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {

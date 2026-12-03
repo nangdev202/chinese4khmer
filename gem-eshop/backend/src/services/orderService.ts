@@ -5,6 +5,7 @@ import { transactionRepository } from '../repositories/transactionRepository.js'
 import { userRepository } from '../repositories/userRepository.js'
 import { authService } from './authService.js'
 import { storeSettings } from './storeSettings.js'
+import { BaseService } from './baseService.js'
 import type { OrderPaymentMethod, OrderStatus } from '../types/payments.js'
 import { catalogRepository } from '../repositories/catalogRepository.js'
 import { catalogService } from './catalogService.js'
@@ -145,6 +146,23 @@ export const orderService = {
 
   list(userId: string) {
     return orderRepository.listByUser(userId)
+  },
+
+  /** Pays one of the customer's unpaid orders from their wallet balance. */
+  async payWithWallet(orderId: string, userId: string) {
+    await authService.assertActive(userId)
+    await storeSettings.assertMethodEnabled('wallet')
+    const order = await orderRepository.payWithWallet(orderId, userId)
+    flushOrderEvents()
+    return order
+  },
+
+  /** Cancels one of the customer's unpaid orders. */
+  async cancel(orderId: string, userId: string) {
+    await authService.assertActive(userId)
+    const order = await orderRepository.cancelByCustomer(orderId, userId)
+    flushOrderEvents()
+    return order
   },
 
   listAll() {

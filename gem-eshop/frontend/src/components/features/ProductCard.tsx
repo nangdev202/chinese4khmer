@@ -3,6 +3,7 @@ import type { Product } from '../../types/store'
 import { formatPrice } from '../../utils/formatPrice'
 import { originalPrice, saleTag } from '../../utils/sale'
 import { ProductArt } from '../ui/ProductArt'
+import { FavoriteButton } from './FavoriteButton'
 import { useLanguage } from '../../i18n'
 
 type ProductCardProps = {
@@ -40,6 +41,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
   const tag = saleTag(product.sale)
 
   return (
+    <div className="product-card-shell">
     <button className={`product-card${product.availability === 'out_of_stock' ? ' is-sold-out' : ''}`} type="button" onClick={() => onSelect(product)}>
       <div className="product-card-art-wrap">
         <ProductArt product={product} />
@@ -71,5 +73,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
         </span>
       </div>
     </button>
+    <FavoriteButton className="product-card-favorite" product={product} />
+    </div>
   )
 }

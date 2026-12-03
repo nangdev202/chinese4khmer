@@ -8,6 +8,7 @@ import { statsRepository } from '../repositories/statsRepository.js'
 import { daySpan, reportRepository } from '../repositories/reportRepository.js'
 import { posService } from '../services/posService.js'
 import { supportService } from '../services/supportService.js'
+import { groceryRepository } from '../repositories/groceryRepository.js'
 import { HttpError } from '../errors/httpError.js'
 import { sendCsv } from '../utils/csv.js'
 import { idSchema, pageQuery, searchText, isWholeCents, toCents } from '../utils/validation.js'
@@ -105,6 +106,65 @@ const posCode = z.preprocess((value) => typeof value === 'string' && value.trim(
 const posEmail = z.preprocess((value) => typeof value === 'string' && value.trim() ? value.trim() : undefined, z.string().email('Enter a valid email or leave it empty').max(254).optional())
 
 export const adminController = {
+  async listSuppliers(req: Request, res: Response) {
+    const q = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query)
+    res.json({ items: await groceryRepository.suppliers(q.q || '') })
+  },
+
+  async createSupplier(req: Request, res: Response) {
+    const body = z.object({
+      name: z.string().trim().min(1).max(255),
+      contactName: z.string().trim().max(100).optional(),
+      phone: z.string().trim().max(50).optional(),
+      email: z.string().email().max(254).or(z.literal('')).optional(),
+      address: z.string().trim().max(500).optional(),
+      status: z.enum(['active', 'inactive']).default('active'),
+    }).parse(req.body)
+    res.status(201).json({ supplier: await groceryRepository.createSupplier({
+      ...body,
+      email: body.email || undefined,
+    }) })
+  },
+
+  async updateSupplier(req: Request, res: Response) {
+    const supplierId = z.coerce.number().int().positive().parse(req.params.supplierId)
+    const body = z.object({
+      name: z.string().trim().min(1).max(255),
+      contactName: z.string().trim().max(100).optional(),
+      phone: z.string().trim().max(50).optional(),
+      email: z.string().email().max(254).or(z.literal('')).optional(),
+      address: z.string().trim().max(500).optional(),
+      status: z.enum(['active', 'inactive']).default('active'),
+    }).parse(req.body)
+    res.json({ supplier: await groceryRepository.updateSupplier(supplierId, {
+      ...body,
+      email: body.email || undefined,
+    }) })
+  },
+
+  async expenseCategories(_req: Request, res: Response) {
+    res.json({ items: await groceryRepository.expenseCategories() })
+  },
+
+  async listExpenses(req: Request, res: Response) {
+    const query = z.object({ from: day, to: day }).parse(req.query)
+    res.json({ items: await groceryRepository.expenses(query.from, query.to) })
+  },
+
+  async createExpense(req: Request, res: Response) {
+    const body = z.object({
+      categoryId: z.coerce.number().int().positive(),
+      amount: z.coerce.number().positive().max(1_000_000),
+      currency: z.enum(['USD', 'KHR']).default('USD'),
+      exchangeRate: z.coerce.number().positive().max(100_000).default(1),
+      description: z.string().trim().min(1).max(1000),
+      expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      paymentMethod: z.enum(['cash', 'bank', 'card', 'other']).default('cash'),
+      reference: z.string().trim().max(255).optional(),
+    }).parse(req.body)
+    res.status(201).json({ expense: await groceryRepository.createExpense(body, actor(res)) })
+  },
+
   /** POS: live prices for the register's ticket. */
   async posQuote(req: Request, res: Response) {
     const body = z.object({ items: posItems, promotionCode: posCode, email: posEmail }).parse(req.body)

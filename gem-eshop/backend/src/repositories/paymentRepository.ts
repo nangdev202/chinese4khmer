@@ -145,6 +145,49 @@ export const paymentRepository = {
   },
 
   /**
+   * A still-payable KHQR of this order in `currency` (newest first, at least `minLeftMs` left), made
+   * the order's current QR again. Lets a customer switch USD ⇄ KHR without issuing (and then having
+   * to check) a new QR each time. Returns undefined when there is none.
+   */
+  async reuseKhqrAttempt(orderId: string, currency: 'USD' | 'KHR', minLeftMs: number) {
+    return inTransaction(async (connection) => {
+      if (await lockOrderStatus(connection, orderId) !== 'Awaiting payment') return undefined
+      const [rows] = await connection.execute<Array<RowDataPacket & {
+        reference: string | null
+        qrPayload: string
+        md5: string
+        deeplink: string | null
+        expiresAt: Date | string
+        amount: number | string
+        exchangeRate: number | string | null
+      }>>(
+        `SELECT reference, qrPayload, md5, deeplink, expiresAt, amount, exchangeRate FROM payment_transactions
+         WHERE orderId = ? AND provider = 'Bakong' AND status = 'Pending' AND currency = ?
+           AND qrPayload IS NOT NULL AND md5 IS NOT NULL AND expiresAt > ?
+         ORDER BY id DESC LIMIT 1`,
+        [orderId, currency, new Date(Date.now() + minLeftMs)],
+      )
+      const found = rows[0]
+      if (!found) return undefined
+      await connection.execute(
+        `UPDATE orders
+         SET paymentMethod = 'khqr', paymentReference = ?, paymentQr = ?, paymentMd5 = ?, paymentDeeplink = ?,
+             paymentExpiresAt = ?, paymentCurrency = ?, paymentAmount = ?
+         WHERE id = ?`,
+        [found.reference ?? orderId, found.qrPayload, found.md5, found.deeplink, found.expiresAt, currency, found.amount, orderId],
+      )
+      return {
+        qr: found.qrPayload,
+        reference: found.reference ?? orderId,
+        deeplink: found.deeplink ?? undefined,
+        expiresAt: new Date(found.expiresAt).toISOString(),
+        amount: Number(found.amount),
+        exchangeRate: found.exchangeRate === null ? undefined : Number(found.exchangeRate),
+      }
+    })
+  },
+
+  /**
    * Creates a pending attempt for a hosted payment (Stripe Checkout session, Telegram invoice)
    * and makes that method the order's current one. Returns the attempt ID, or null if the order
    * is no longer awaiting payment.

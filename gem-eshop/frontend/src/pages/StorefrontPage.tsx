@@ -13,6 +13,9 @@ import { NewsletterSignup } from '../components/sections/NewsletterSignup'
 import { PopularProductsSection } from '../components/sections/PopularProductsSection'
 import { ProductCatalogue } from '../components/sections/ProductCatalogue'
 import { StoreHero } from '../components/sections/StoreHero'
+import { RecentlyViewedSection } from '../components/sections/RecentlyViewedSection'
+import { recordProductView } from '../hooks/useRecentlyViewed'
+import { savedGameId } from '../utils/savedGameIds'
 import type { CartItem, Category, Product, StoreCustomer } from '../types/store'
 import { useLanguage } from '../i18n'
 import { catalogApi } from '../api'
@@ -93,6 +96,13 @@ export function StorefrontPage({
   function showProducts(category: Category | 'All') {
     setActiveCategory(category)
     document.getElementById('catalogue')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  /** Opens a product: remembers it as recently viewed and pre-fills a game ID used before. */
+  function selectProduct(product: Product) {
+    recordProductView(product)
+    setPlayerId(product.category === 'Top-up' ? savedGameId(product.id) ?? '' : '')
+    setSelectedProduct(product)
   }
 
   function showToast(message: string) {
@@ -196,14 +206,14 @@ export function StorefrontPage({
       <PopularProductsSection
         products={catalogProducts}
         onCategorySelect={showProducts}
-        onProductSelect={setSelectedProduct}
+        onProductSelect={selectProduct}
       />
       <HowItWorksSection />
       <ProductCatalogue
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
         onClearQuery={() => setQuery('')}
-        onProductSelect={setSelectedProduct}
+        onProductSelect={selectProduct}
         onResetFilters={resetFilters}
         products={filteredProducts}
         query={query}
@@ -211,6 +221,7 @@ export function StorefrontPage({
         hasError={catalogError}
         onRetry={() => void loadCatalog()}
       />
+      <RecentlyViewedSection onSelect={selectProduct} />
       <NewsletterSignup onSubscribe={() => showToast(t('newsletterSuccess'))} />
     </SiteLayout>
   )

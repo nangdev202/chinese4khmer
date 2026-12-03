@@ -45,6 +45,16 @@ export const orderController = {
     res.json({ orders })
   },
 
+  async payWithWallet(req: Request, res: Response) {
+    const order = await orderService.payWithWallet(idSchema.parse(req.params.orderId), res.locals.user!.userId)
+    res.json({ order })
+  },
+
+  async cancel(req: Request, res: Response) {
+    const order = await orderService.cancel(idSchema.parse(req.params.orderId), res.locals.user!.userId)
+    res.json({ order })
+  },
+
   async detail(req: Request, res: Response) {
     res.json(await orderService.detailForCustomer(idSchema.parse(req.params.orderId), res.locals.user!.userId))
   },

@@ -31,6 +31,11 @@ import type {
   SupportSummary,
   ReportGroup,
   SalesReport,
+  Supplier,
+  SupplierInput,
+  Expense,
+  ExpenseInput,
+  ExpenseCategory,
 } from '../types/admin'
 import { apiRequest, apiUrl, jsonBody } from './client'
 import type { CartQuote, WalletAccount } from '../types/store'
@@ -81,6 +86,24 @@ export const adminApi = {
   },
   integrations() {
     return apiRequest<Integrations>('/admin/integrations')
+  },
+  suppliers(q?: string) {
+    return apiRequest<{ items: Supplier[] }>(`/admin/suppliers${toQuery({ q })}`)
+  },
+  createSupplier(input: SupplierInput) {
+    return apiRequest<{ supplier: Supplier }>('/admin/suppliers', jsonBody('POST', input))
+  },
+  updateSupplier(id: number, input: SupplierInput) {
+    return apiRequest<{ supplier: Supplier }>(`/admin/suppliers/${id}`, jsonBody('PUT', input))
+  },
+  expenseCategories() {
+    return apiRequest<{ items: ExpenseCategory[] }>('/admin/expense-categories')
+  },
+  expenses(query?: { from?: string; to?: string }) {
+    return apiRequest<{ items: Expense[] }>(`/admin/expenses${toQuery(query)}`)
+  },
+  createExpense(input: ExpenseInput) {
+    return apiRequest<{ expense: Expense }>('/admin/expenses', jsonBody('POST', input))
   },
 
   // Orders

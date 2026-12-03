@@ -61,3 +61,41 @@ export type ProductOption = {
   group: string
   price: number
 }
+
+/** A minimal product summary for list/grid views - excludes detail, sourceUrl, options */
+export type ProductSummary = {
+  id: string
+  name: string
+  category: Category
+  price: number
+  priceLabel?: string
+  badge?: string
+  art: ProductArtId
+  image: string
+  symbol: string
+}
+
+/** Product with full details, for detail pages and admin panels */
+export type ProductDetail = Product & {
+  sourceUrl: string
+  options?: ProductOption[]
+}
+
+/** Filter criteria for product listing endpoints */
+export type ProductFilter = {
+  category?: Category
+  minPrice?: number
+  maxPrice?: number
+  search?: string
+  art?: ProductArtId
+  badge?: string
+}
+
+/** Response shape for product list API endpoints */
+export type ProductListResponse = {
+  items: ProductSummary[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}

@@ -26,3 +26,61 @@ export const paymentMethodLabel: Record<PaymentMethod, string> = {
 
 /** Who caused an order event. */
 export type EventSource = 'customer' | 'admin' | 'system' | 'reconciler' | 'stripe' | 'telegram' | 'bakong'
+
+/** Order payment details summed up for API responses */
+export type OrderPaymentSummary = {
+  method: OrderPaymentMethod
+  provider: PaymentProvider
+  amount: number
+  currency: string
+  status: OrderStatus
+}
+
+/** Payment attempt metadata */
+export type PaymentAttempt = {
+  id: string
+  orderId: string
+  provider: PaymentProvider
+  method: PaymentMethod
+  amount: number
+  currency: string
+  status: OrderStatus
+  startedAt: string
+  completedAt?: string
+  providerTxnId?: string
+  failureReason?: string
+}
+
+/** Refund status and details */
+export type RefundStatus = 'Pending' | 'Processing' | 'Completed' | 'Failed'
+export type Refund = {
+  id: string
+  orderId: string
+  provider: PaymentProvider
+  amount: number
+  currency: string
+  status: RefundStatus
+  providerRefundId?: string
+  createdAt: string
+}
+
+/** Webhook event types for consistent handling */
+export type WebhookEventType =
+  | 'order.created'
+  | 'order.status_changed'
+  | 'payment.paid'
+  | 'payment.failed'
+  | 'payment.refunded'
+  | 'payment.mismatch'
+  | 'support.created'
+  | 'support.reply'
+  | 'stock.low'
+
+/** Customer payment method on file */
+export type SavedPaymentMethod = {
+  id: string
+  label: string
+  provider: PaymentProvider
+  last4?: string
+  isDefault: boolean
+}
