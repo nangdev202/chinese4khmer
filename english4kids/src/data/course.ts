@@ -55,6 +55,12 @@ const LITTLE: Unit[] = [
   unit('bathroom', 'Bathroom', 'បន្ទប់ទឹក', '🛁', '#69b3b0',
     'soap:🧼:សាប៊ូ, toothbrush:🪥:ច្រាសដុសធ្មេញ, toilet:🚽:បង្គន់, bathtub:🛁:អាងងូតទឹក, mirror:🪞:កញ្ចក់ឆ្លុះ, sponge:🧽:អេប៉ុង, shower:🚿:ផ្កាឈូកទឹក, bucket:🪣:ធុងទឹក',
     'I use soap.:ខ្ញុំប្រើសាប៊ូ; Brush your teeth.:ដុសធ្មេញរបស់អ្នក'),
+  unit('farm', 'Farm', 'កសិដ្ឋាន', '🐴', '#8fbf6a',
+    'horse:🐴:សេះ, goat:🐐:ពពែ, sheep:🐑:ចៀម, buffalo:🐃:ក្របី, rabbit:🐰:ទន្សាយ, bee:🐝:ឃ្មុំ, ant:🐜:ស្រមោច, hen:🐔:មេមាន់',
+    'The horse can run.:សេះចេះរត់; I see a rabbit.:ខ្ញុំឃើញទន្សាយ'),
+  unit('treats', 'Treats', 'បង្អែម', '🍦', '#f08bb4',
+    'ice cream:🍦:ការ៉េម, candy:🍬:ស្ករគ្រាប់, cookie:🍪:នំខូឃី, chocolate:🍫:សូកូឡា, juice:🧃:ទឹកផ្លែឈើ, donut:🍩:នំដូណាត់, popcorn:🍿:ពោតលីង, honey:🍯:ទឹកឃ្មុំ',
+    'I like ice cream.:ខ្ញុំចូលចិត្តការ៉េម; The honey is sweet.:ទឹកឃ្មុំផ្អែម'),
 ];
 
 export const UNITS: Unit[] = [...LITTLE, ...OLDER];

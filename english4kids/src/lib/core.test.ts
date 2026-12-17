@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import clips from '../data/audio.json';
 import { ABC, AGE_QUESTION, LEVELS, spoken, UNITS } from '../data/course';
+import { badges, learnedWords } from './awards';
 import { LESSONS, buildSteps, reviewLesson } from './game';
 import { join, split } from './chunks';
 import { countDay, finish, fresh, lessonsToday, levelFor, remember, streakNow, totalStars } from './progress';
@@ -38,7 +39,7 @@ describe('course', () => {
   it('builds solvable lessons', () => {
     for (const lesson of LESSONS) {
       const steps = buildSteps(lesson);
-      expect(steps.length, lesson.id).toBeGreaterThanOrEqual(2);
+      expect(steps.length, lesson.id).toBeGreaterThanOrEqual(lesson.kind === 'memory' ? 1 : 2);
       expect(lesson.kind === 'write' && lesson.unit.level < 3).toBe(false);
       for (const s of steps) {
         if (s.type === 'pick') expect(new Set(s.options.map((o) => o.pic)).size).toBe(3);
@@ -61,6 +62,23 @@ describe('stars', () => {
     p = finish(p, 'a', 0);
     p = finish(p, 'a', 4);
     expect(totalStars(p)).toBe(3);
+  });
+});
+
+describe('memory game and awards', () => {
+  it('deals two cards for each word, fewer for the youngest', () => {
+    for (const lesson of LESSONS.filter((l) => l.kind === 'memory')) {
+      const [step] = buildSteps(lesson);
+      if (step.type !== 'memory') throw new Error(lesson.id);
+      expect(step.words).toHaveLength(lesson.unit.level === 1 ? 4 : 6);
+      for (const w of step.words) expect(step.cards.filter((c) => c.word === w).map((c) => c.face).sort()).toEqual(['en', 'pic']);
+    }
+  });
+
+  it('counts learned words and earned badges', () => {
+    const p = finish(fresh(), 'animals-1', 0);
+    expect(learnedWords(p).map((w) => w.en)).toEqual(['dog', 'cat', 'bird', 'fish']);
+    expect(badges(p, 3).filter((b) => b.have >= b.goal).map((b) => b.icon)).toEqual(['🔥']);
   });
 });
 

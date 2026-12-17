@@ -104,7 +104,22 @@ footer { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); min-height
 .type { display: block; width: 100%; font: inherit; font-size: 1.8rem; text-align: center; color: var(--text); background: var(--card); border: 3px solid var(--line); border-radius: 18px; padding: 10px; }
 .type.good { border-color: var(--go); }
 .type.bad { border-color: #f08a7e; }
+.gap { margin-top: 22px; }
+.memory { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.flip { height: 92px; border: 3px solid transparent; border-radius: 18px; background: #d8ecfb; box-shadow: var(--shadow); font-size: 1.8rem; padding: 4px; overflow: hidden; }
+.flip.up { background: var(--card); }
+.flip.up span { font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
+.flip.up .emoji { font-size: 2.8rem; }
+.flip.done { border-color: var(--go); opacity: .6; }
+.search { width: 100%; font: inherit; color: var(--text); background: var(--card); border: 2px solid var(--line); border-radius: 999px; padding: 10px 16px; }
+h3 { font-size: 1rem; margin: 16px 0 8px; }
+.words { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.words button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); padding: 6px 14px; }
+.words .emoji { font-size: 1.8rem; }
+.words .swatch { width: 1.8rem; height: 1.8rem; }
+.words span { flex: 1; text-align: right; opacity: .75; }
 @media (max-height: 660px) {
+  .flip { height: 72px; }
   .emoji.big { font-size: 4rem; }
   .swatch.big { width: 4.5rem; height: 4.5rem; }
   .word { font-size: 1.8rem; }

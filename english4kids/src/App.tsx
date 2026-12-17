@@ -6,9 +6,11 @@ import { chime, say } from './lib/sound';
 import { loadProgress, saveProgress, userName } from './lib/telegram';
 import { Bobo, Pic } from './screens/art';
 import { Play } from './screens/Play';
+import { WordBook } from './screens/WordBook';
+import { badges, learnedWords } from './lib/awards';
 import { AgeQuestion } from './screens/AgeQuestion';
 
-type Tab = 'learn' | 'abc' | 'stickers';
+type Tab = 'learn' | 'abc' | 'words' | 'stickers';
 const unitDone = (p: Progress, unit: Unit) => LESSONS.filter((l) => l.unit === unit).every((l) => p.stars[l.id]);
 
 export function App() {
@@ -135,9 +137,22 @@ export function App() {
         </main>
       )}
 
+      {tab === 'words' && <WordBook words={learnedWords(progress)} />}
+
       {tab === 'stickers' && (
+
         <main>
-          <h2>ស្ទីគ័ររបស់ខ្ញុំ</h2>
+          <h2>មេដាយរបស់ខ្ញុំ</h2>
+          <div className="grid three">
+            {badges(progress, streakNow(progress)).map((b) => (
+              <div key={b.name} className={`letter ${b.have >= b.goal ? '' : 'off'}`}>
+                <span className="emoji">{b.icon}</span>
+                <small>{b.name}</small>
+                <small>{Math.min(b.have, b.goal)}/{b.goal}</small>
+              </div>
+            ))}
+          </div>
+          <h2 className="gap">ស្ទីគ័ររបស់ខ្ញុំ</h2>
           <p>បញ្ចប់មេរៀនទាំងអស់ក្នុងប្រធានបទមួយ ដើម្បីទទួលបានស្ទីគ័រ។</p>
           <div className="grid three">
             {UNITS.map((u) => {
@@ -154,7 +169,7 @@ export function App() {
       )}
 
       <nav>
-        {([['learn', '🏠', 'រៀន'], ['abc', '🔤', 'ABC'], ['stickers', '🏅', 'ស្ទីគ័រ']] as const).map(([id, icon, label]) => (
+        {([['learn', '🏠', 'រៀន'], ['abc', '🔤', 'ABC'], ['words', '📖', 'ពាក្យ'], ['stickers', '🏅', 'ស្ទីគ័រ']] as const).map(([id, icon, label]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => { chime('tap'); setTab(id); setUnit(null); }}>
             <span>{icon}</span>{label}
           </button>

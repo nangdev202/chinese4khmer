@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Story, Word } from '../data/course';
-import { buildSteps, shuffle, type Lesson, type Step } from '../lib/game';
+import { buildSteps, shuffle, type Card, type Lesson, type Step } from '../lib/game';
 import { starsFor } from '../lib/progress';
 import { chime, say } from '../lib/sound';
 import { haptic } from '../lib/telegram';
@@ -20,7 +20,7 @@ export function Play({ lesson, onFinish, onExit }: Props) {
     if (index + 1 < steps.length) return setIndex(index + 1);
     chime('win');
     // every word this lesson asked about, so that right answers leave the practice list
-    const seen = steps.flatMap((s) => (s.type === 'match' ? s.words : s.type === 'pick' || s.type === 'spell' || s.type === 'write' ? [s.word] : [])).map((w) => w.en);
+    const seen = steps.flatMap((s) => (s.type === 'match' || s.type === 'memory' ? s.words : s.type === 'pick' || s.type === 'spell' || s.type === 'write' ? [s.word] : [])).map((w) => w.en);
     onFinish(mistakes, seen, missed);
     setDone(true);
   };
@@ -128,6 +128,8 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
   }
 
   if (step.type === 'match') return <Match words={step.words} onDone={onDone} onWrong={onWrong} />;
+
+  if (step.type === 'memory') return <Memory words={step.words} cards={step.cards} onDone={onDone} />;
 
   if (step.type === 'write') return <Type word={step.word} onDone={onDone} onWrong={() => onWrong(step.word.en)} />;
 
@@ -242,6 +244,50 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
         </div>
       </main>
       <footer>{solved && next}</footer>
+    </>
+  );
+}
+
+/** Turn over two cards to find a picture and its word. Guessing is part of the game, so no mistakes are counted. */
+function Memory({ words, cards, onDone }: { words: Word[]; cards: Card[]; onDone: () => void }) {
+  const [open, setOpen] = useState<number[]>([]);
+  const [found, setFound] = useState<string[]>([]);
+
+  const turn = (i: number) => {
+    if (open.length === 2 || open.includes(i)) return;
+    const { word } = cards[i];
+    if (cards[i].face === 'en') say(word.en);
+    else chime('tap');
+    if (!open.length) return setOpen([i]);
+    setOpen([open[0], i]);
+    const pair = cards[open[0]].word === word;
+    setTimeout(() => {
+      if (pair) {
+        chime('right');
+        haptic('success');
+        setFound((f) => [...f, word.en]);
+      }
+      setOpen([]);
+    }, pair ? 500 : 1100);
+  };
+
+  return (
+    <>
+      <main>
+        <h2>រកគូរូប និងពាក្យ</h2>
+        <div className="memory">
+          {cards.map((card, i) => {
+            const done = found.includes(card.word.en);
+            const up = done || open.includes(i);
+            return (
+              <button key={i} className={`flip ${up ? 'up' : ''} ${done ? 'done' : ''}`} disabled={done} onClick={() => turn(i)} aria-label={up ? card.word.en : `កាត ${i + 1}`}>
+                {!up ? '❓' : card.face === 'pic' ? <Pic pic={card.word.pic} /> : <span>{card.word.en}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </main>
+      <footer>{found.length === words.length && <button className="btn" onClick={onDone}>បន្ត ➡️</button>}</footer>
     </>
   );
 }

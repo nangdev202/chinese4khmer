@@ -91,6 +91,21 @@ export const OLDER: Unit[] = [
       story: ['The School Show', ['Our school has a show.:សាលាយើងមានការសម្ដែង', 'Chanthy plays the violin.:ច័ន្ទធីលេងវីយូឡុង', 'Sok plays the drum.:សុខវាយស្គរ'], ['Who plays the violin?|Chanthy|Sok|Dara', 'What does Sok play?|The drum|The piano|The guitar']],
     }),
 
+  unit('ocean', 'Sea animals', 'សត្វសមុទ្រ', '🐳', '#6fa8dc',
+    'shark:🦈:ត្រីឆ្លាម, whale:🐳:ត្រីបាឡែន, dolphin:🐬:ផ្សោត, octopus:🐙:មឹកពីងពាង, crab:🦀:ក្ដាម, shrimp:🦐:បង្គា, squid:🦑:មឹក, seashell:🐚:សំបកខ្យង',
+    'The whale is very big.:ត្រីបាឡែនធំណាស់; Dolphins can jump.:ផ្សោតចេះលោត; A crab has ten legs.:ក្ដាមមានជើងដប់; I found a seashell.:ខ្ញុំរើសបានសំបកខ្យងមួយ', {
+      level: 2,
+      fill: ['A whale lives in the ___.|sea|tree|house|ត្រីបាឡែនរស់នៅក្នុងសមុទ្រ', 'An octopus has ___ arms.|eight|two|one hundred|មឹកពីងពាងមានដៃប្រាំបី'],
+      story: ['At the Beach', ['We go to the sea in April.:ពួកយើងទៅសមុទ្រនៅខែមេសា', 'My sister finds a small crab.:ប្អូនស្រីខ្ញុំរកឃើញក្ដាមតូចមួយ', 'We put it back in the water.:ពួកយើងលែងវាចូលទឹកវិញ'], ['What does my sister find?|A crab|A shark|A shell', 'Where do they put it?|In the water|In a bag|In the car']],
+    }),
+  unit('meals', 'Meals', 'អាហារ', '🍜', '#d9975b',
+    'noodles:🍜:មី, meat:🥩:សាច់, salt:🧂:អំបិល, sugar:🍬:ស្ករស, tea:🍵:តែ, coffee:☕:កាហ្វេ, cheese:🧀:ឈីស, sandwich:🥪:សាំងវិច',
+    'I want some noodles.:ខ្ញុំចង់ញ៉ាំមី; The tea is hot.:តែក្ដៅ; This soup needs salt.:ស៊ុបនេះខ្វះអំបិល; My father drinks coffee.:ប៉ាខ្ញុំផឹកកាហ្វេ', {
+      level: 2,
+      fill: ['Sugar is ___.|sweet|salty|cold|ស្ករផ្អែម', 'I ___ noodles for breakfast.|eat|drink|wear|ខ្ញុំញ៉ាំមីពេលព្រឹក'],
+      story: ['Lunch Time', ['It is twelve o’clock.:ម៉ោងដប់ពីរហើយ', 'Nita is very hungry.:នីតាឃ្លានណាស់', 'Her mother makes noodles with meat.:ម៉ាក់របស់នាងធ្វើមីសាច់'], ['How does Nita feel?|Hungry|Sleepy|Angry', 'What does her mother make?|Noodles|A cake|Soup']],
+    }),
+
   // ---------- ages 10–12 ----------
   unit('technology', 'Technology', 'បច្ចេកវិទ្យា', '💻', '#6fa8dc',
     'computer:💻:កុំព្យូទ័រ, phone:📱:ទូរស័ព្ទ, keyboard:⌨️:ក្ដារចុច, mouse:🖱️:ម៉ៅស៍, internet:🌐:អ៊ីនធឺណិត, battery:🔋:ថ្មពិល, headphones:🎧:កាសស្ដាប់, robot:🤖:មនុស្សយន្ត',
@@ -175,5 +190,19 @@ export const OLDER: Unit[] = [
       level: 3,
       fill: ['A ___ person always tells the truth.|honest|quiet|funny|មនុស្សស្មោះត្រង់តែងតែនិយាយការពិត', 'She studies hard ___ she wants to pass.|because|but|or|នាងខំរៀន ព្រោះនាងចង់ប្រឡងជាប់'],
       story: ['The Lost Wallet', ['Sreyneang found a wallet on the road.:ស្រីនាងរើសបានកាបូបលុយនៅតាមផ្លូវ', 'There was a lot of money inside.:ខាងក្នុងមានលុយច្រើន', 'She gave it to her teacher to find the owner.:នាងប្រគល់ឱ្យគ្រូ ដើម្បីរកម្ចាស់'], ['What did she find?|A wallet|A phone|A book', 'What kind of girl is she?|Honest|Angry|Lazy']],
+    }),
+  unit('safety', 'Safety', 'សុវត្ថិភាព', '🚦', '#e97b8a',
+    'ambulance:🚑:ឡានពេទ្យ, fire engine:🚒:ឡានពន្លត់អគ្គីភ័យ, police car:🚓:ឡានប៉ូលីស, helmet:⛑️:មួកសុវត្ថិភាព, danger:⚠️:គ្រោះថ្នាក់, stop:🛑:ឈប់, traffic light:🚦:ភ្លើងចរាចរណ៍, accident:💥:ឧប្បត្តិហេតុ',
+    'Always wear a helmet.:ត្រូវពាក់មួកសុវត្ថិភាពជានិច្ច; Stop at the red light.:ឈប់ពេលភ្លើងក្រហម; Call an ambulance!:ហៅឡានពេទ្យមក; Look both ways before you cross.:មើលសងខាងមុនពេលឆ្លងផ្លូវ', {
+      level: 3,
+      fill: ['You ___ wear a helmet on a motorbike.|should|are|was|អ្នកគួរពាក់មួកសុវត្ថិភាពពេលជិះម៉ូតូ', 'We must stop ___ the light is red.|when|who|which|យើងត្រូវឈប់ពេលភ្លើងក្រហម'],
+      story: ['Safety First', ['Dara rides to school with his father.:ដារ៉ាជិះទៅសាលាជាមួយប៉ារបស់គាត់', 'They always put on their helmets first.:ពួកគេតែងតែពាក់មួកសុវត្ថិភាពជាមុន', 'At the red light, they stop and wait.:ពេលភ្លើងក្រហម ពួកគេឈប់រង់ចាំ'], ['What do they put on first?|Their helmets|Their hats|Their glasses', 'What do they do at the red light?|Stop and wait|Go faster|Turn back']],
+    }),
+  unit('media', 'Media', 'ព័ត៌មាន', '📺', '#a68ad8',
+    'newspaper:📰:កាសែត, television:📺:ទូរទស្សន៍, radio:📻:វិទ្យុ, movie:🎬:ភាពយន្ត, letter:✉️:លិខិត, magazine:📔:ទស្សនាវដ្ដី, microphone:🎤:មីក្រូហ្វូន, message:💬:សារ',
+    'Grandpa listens to the radio.:តាស្ដាប់វិទ្យុ; We watched a good movie.:ពួកយើងបានមើលភាពយន្តល្អមួយ; Please send me a message.:សូមផ្ញើសារមកខ្ញុំ; Do not watch television too long.:កុំមើលទូរទស្សន៍យូរពេក', {
+      level: 3,
+      fill: ['I ___ a letter to my friend last week.|wrote|write|writing|សប្ដាហ៍មុន ខ្ញុំបានសរសេរលិខិតទៅមិត្ត', 'This movie is more interesting ___ that one.|than|then|of|ភាពយន្តនេះគួរឱ្យចាប់អារម្មណ៍ជាងរឿងនោះ'],
+      story: ['A Letter from Far Away', ['Chenda has a friend in another province.:ចិន្ដាមានមិត្តម្នាក់នៅខេត្តផ្សេង', 'Last week, she received a letter from him.:សប្ដាហ៍មុន នាងបានទទួលលិខិតពីគាត់', 'She was so happy that she wrote back the same day.:នាងសប្បាយចិត្តខ្លាំង រហូតសរសេរតបនៅថ្ងៃនោះតែម្ដង'], ['What did Chenda receive?|A letter|A magazine|A radio', 'When did she write back?|The same day|A month later|Never']],
     }),
 ];

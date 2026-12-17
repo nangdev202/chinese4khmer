@@ -1,6 +1,6 @@
 import { UNITS, type Fill, type Question, type Sentence, type Story, type Unit, type Word } from '../data/course';
 
-export type Kind = 'learn' | 'listen' | 'match' | 'spell' | 'write' | 'sentence' | 'fill' | 'story' | 'review';
+export type Kind = 'learn' | 'listen' | 'match' | 'spell' | 'write' | 'sentence' | 'memory' | 'fill' | 'story' | 'review';
 export interface Lesson { id: string; unit: Unit; kind: Kind; title: string; icon: string; words: Word[] }
 
 export type Step =
@@ -10,12 +10,16 @@ export type Step =
   | { type: 'spell'; word: Word; letters: string[] }
   | { type: 'sentence'; sentence: Sentence; bank: string[] }
   | { type: 'write'; word: Word }
+  | { type: 'memory'; words: Word[]; cards: Card[] }
   | { type: 'fill'; fill: Fill; options: string[] }
   | { type: 'read'; story: Story }
   | { type: 'question'; story: Story; question: Question; options: string[] };
 
 /** Words that can be spelled: one word, and short enough for the age. */
 const spellable = (unit: Unit) => unit.words.filter((w) => /^[a-z]+$/i.test(w.en) && w.en.length <= [6, 9, 14][unit.level - 1]);
+
+/** One of the two faces of a word in the memory game. */
+export interface Card { word: Word; face: 'pic' | 'en' }
 
 export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
   const make = (key: string, kind: Kind, title: string, icon: string, words = unit.words): Lesson =>
@@ -25,6 +29,7 @@ export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
     make('2', 'learn', 'ពាក្យថ្មី ២', '🌿', unit.words.slice(4)),
     make('listen', 'listen', 'ស្ដាប់', '🎧'),
     make('match', 'match', 'ផ្គូផ្គង', '🧩'),
+    make('memory', 'memory', 'ចងចាំ', '🧠'),
     make('spell', 'spell', 'ប្រកប', '🔤'),
     make('write', 'write', 'សរសេរ', '✏️'),
     make('sentence', 'sentence', 'ប្រយោគ', '💬'),
@@ -86,6 +91,11 @@ export function buildSteps(lesson: Lesson, random: () => number = Math.random): 
           if (letters.join('') === word.en) letters = [...letters.slice(1), letters[0]];
           return { type: 'spell', word, letters };
         });
+    case 'memory': {
+      // fewer cards for the youngest
+      const words = mix(lesson.words).slice(0, lesson.unit.level === 1 ? 4 : 6);
+      return [{ type: 'memory', words, cards: mix(words.flatMap((word): Card[] => [{ word, face: 'pic' }, { word, face: 'en' }])) }];
+    }
     case 'review':
       return mix(lesson.words).map((w, i) => pick(w, (['sound', 'picture', 'word'] as const)[i % 3]));
     case 'write':
