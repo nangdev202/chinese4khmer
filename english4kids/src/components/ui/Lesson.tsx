@@ -58,9 +58,9 @@ export function Option({ n, state, disabled, onClick, label, children }: {
   );
 }
 
-/** Skip and Check, then the green or red panel with Continue. */
-export function CheckBar({ ready, result, answer, note, onCheck, onSkip, onContinue }: {
-  ready: boolean; result: Result; answer: ReactNode; note?: ReactNode; onCheck: () => void; onSkip: () => void; onContinue: () => void;
+/** Check, then the green or red panel with Continue. A question cannot be skipped. */
+export function CheckBar({ ready, result, answer, note, onCheck, onContinue }: {
+  ready: boolean; result: Result; answer: ReactNode; note?: ReactNode; onCheck: () => void; onContinue: () => void;
 }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -87,7 +87,6 @@ export function CheckBar({ ready, result, answer, note, onCheck, onSkip, onConti
   }
   return (
     <div className="check">
-      <button className="skip" onClick={onSkip}>រំលង</button>
       <MainAction label="✔️ ពិនិត្យ" disabled={!ready} onClick={onCheck} />
     </div>
   );

@@ -14,7 +14,7 @@ export function QuizPlay({ lesson, onFinish, onExit, footer }: Props) {
   /** question numbers still to ask; a missed one is added again at the end */
   const [queue, setQueue] = useState(() => lesson.questions.map((_, i) => i));
   const [index, setIndex] = useState(0);
-  /** the first answer to each question, which is what gets graded (-1 is a skip) */
+  /** the first answer to each question, which is what gets graded */
   const [answers, setAnswers] = useState<number[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
   const [result, setResult] = useState<Result>(null);
@@ -78,7 +78,7 @@ export function QuizPlay({ lesson, onFinish, onExit, footer }: Props) {
       <footer key={`bar-${index}`}>
         <CheckBar
           ready={picked !== null} result={result} answer={<RichText text={question.options[question.correctIndex]} />}
-          note={<RichText text={question.explanation} />} onCheck={() => judge(picked!)} onSkip={() => judge(-1)} onContinue={next}
+          note={<RichText text={question.explanation} />} onCheck={() => judge(picked!)} onContinue={next}
         />
       </footer>
     </div>

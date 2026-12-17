@@ -91,11 +91,11 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
     haptic('success');
     if (spoken) setTimeout(() => say(spoken), 450);
   };
-  const bar = (ready: boolean, answer: ReactNode, check: () => void, word?: string) => (
+  const bar = (ready: boolean, answer: ReactNode, check: () => void) => (
     <footer>
       <CheckBar
         ready={ready} result={result} answer={answer} onCheck={check}
-        onSkip={() => judge(false, word)} onContinue={() => onDone(result === 'bad')}
+        onContinue={() => onDone(result === 'bad')}
       />
     </footer>
   );
@@ -143,7 +143,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
             ))}
           </div>
         </main>
-        {bar(picked !== null, ask === 'picture' ? word.en : <>{word.en} <Pic pic={word.pic} word={word.en} /></>, () => judge(picked === word.en, word.en, word.en), word.en)}
+        {bar(picked !== null, ask === 'picture' ? word.en : <>{word.en} <Pic pic={word.pic} word={word.en} /></>, () => judge(picked === word.en, word.en, word.en))}
       </>
     );
   }
@@ -167,7 +167,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
             ))}
           </div>
         </main>
-        {bar(picked !== null, answer, () => judge(picked === answer, step.word?.en, step.word && answer === step.word.en ? answer : undefined), step.word?.en)}
+        {bar(picked !== null, answer, () => judge(picked === answer, step.word?.en, step.word && answer === step.word.en ? answer : undefined))}
       </>
     );
   }
@@ -262,7 +262,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
           ))}
         </div>
       </main>
-      {bar(used.length === pieces.length, spoken, () => judge(used.map((i) => pieces[i]).join(gap) === spoken, word, spoken), word)}
+      {bar(used.length === pieces.length, spoken, () => judge(used.map((i) => pieces[i]).join(gap) === spoken, word, spoken))}
     </>
   );
 }
