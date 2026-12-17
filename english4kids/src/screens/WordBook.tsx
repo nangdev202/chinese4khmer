@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { UNITS, type Word } from '../data/course';
+import { Emoji } from '../components/ui/Emoji';
 import { say } from '../lib/sound';
 import { Pic } from './art';
 
@@ -20,12 +21,12 @@ export function WordBook({ words }: { words: Word[] }) {
         if (!mine.length) return null;
         return (
           <section key={u.id}>
-            <h3>{u.icon} {u.name}</h3>
+            <h3><Emoji e={u.icon} /> {u.name}</h3>
             <ul className="words">
               {mine.map((w) => (
                 <li key={w.en}>
                   <button onClick={() => say(w.en)}>
-                    <Pic pic={w.pic} />
+                    <Pic pic={w.pic} word={w.en} />
                     <b>{w.en}</b>
                     <span>{w.km}</span>
                     <i>🔊</i>

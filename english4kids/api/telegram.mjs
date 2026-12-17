@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     await api('setChatMenuButton', { chat_id: message.chat.id, menu_button: { type: 'web_app', text: 'English4Kids', web_app } });
     await api('sendMessage', {
       chat_id: message.chat.id,
-      text: 'សួស្តី! 👋 តោះរៀនភាសាអង់គ្លេស។\nចុចប៊ូតុងខាងក្រោម ដើម្បីចាប់ផ្ដើម។',
+      text: 'សួស្តី! 👋 តោះរៀនអង់គ្លេស គណិត ខ្មែរ និងតក្ក ហើយចិញ្ចឹមនាគ Koko។\nចុចប៊ូតុងខាងក្រោម ដើម្បីចាប់ផ្ដើម។',
       reply_markup: { inline_keyboard: [[{ text: '🐘 ចាប់ផ្ដើមរៀន', web_app }]] },
     });
   }

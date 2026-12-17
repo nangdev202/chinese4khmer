@@ -1,3 +1,4 @@
+import { MORE } from './more';
 import { OLDER } from './older';
 import { unit, type Unit, type Word, type Level } from './unit';
 
@@ -63,7 +64,7 @@ const LITTLE: Unit[] = [
     'I like ice cream.:ខ្ញុំចូលចិត្តការ៉េម; The honey is sweet.:ទឹកឃ្មុំផ្អែម'),
 ];
 
-export const UNITS: Unit[] = [...LITTLE, ...OLDER];
+export const UNITS: Unit[] = [...LITTLE, ...OLDER, ...MORE];
 
 /** Letters with a word that starts with each, for the ABC page. */
 export const ABC: Word[] = 'A:🍎:apple,B:🍌:banana,C:🐱:cat,D:🐶:dog,E:🥚:egg,F:🐟:fish,G:🍇:grapes,H:🎩:hat,I:🍦:ice cream,J:🧃:juice,K:🔑:key,L:🦁:lion,M:🌙:moon,N:👃:nose,O:🍊:orange,P:🐷:pig,Q:👸:queen,R:🌈:rainbow,S:☀️:sun,T:🐯:tiger,U:☂️:umbrella,V:🎻:violin,W:💧:water,X:🩻:x-ray,Y:🪀:yo-yo,Z:🦓:zebra'

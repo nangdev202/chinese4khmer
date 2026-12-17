@@ -1,9 +1,11 @@
+import { drills, type Drill, type DrillKind } from './drills';
 import { UNITS, type Fill, type Question, type Sentence, type Story, type Unit, type Word } from '../data/course';
 
-export type Kind = 'learn' | 'listen' | 'match' | 'spell' | 'write' | 'sentence' | 'memory' | 'fill' | 'story' | 'review';
+export type Kind = 'learn' | 'listen' | 'match' | 'spell' | 'write' | 'sentence' | 'memory' | 'fill' | 'story' | 'review' | DrillKind;
 export interface Lesson { id: string; unit: Unit; kind: Kind; title: string; icon: string; words: Word[] }
 
 export type Step =
+  | Drill
   | { type: 'show'; word: Word }
   | { type: 'pick'; ask: 'sound' | 'picture' | 'word'; word: Word; options: Word[] }
   | { type: 'match'; words: Word[] }
@@ -24,17 +26,28 @@ export interface Card { word: Word; face: 'pic' | 'en' }
 export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
   const make = (key: string, kind: Kind, title: string, icon: string, words = unit.words): Lesson =>
     ({ id: `${unit.id}-${key}`, unit, kind, title, icon, words });
+  // in the order they appear on the path: first the words, then practice, then the harder ones
   const lessons = [
     make('1', 'learn', 'ពាក្យថ្មី ១', '🌱', unit.words.slice(0, 4)),
     make('2', 'learn', 'ពាក្យថ្មី ២', '🌿', unit.words.slice(4)),
     make('listen', 'listen', 'ស្ដាប់', '🎧'),
+    make('read', 'read', 'អានរូប', '👀'),
     make('match', 'match', 'ផ្គូផ្គង', '🧩'),
+    make('name', 'name', 'ដាក់ឈ្មោះ', '🏷️'),
     make('memory', 'memory', 'ចងចាំ', '🧠'),
+    make('km2en', 'km2en', 'ខ្មែរ → អង់គ្លេស', '🔁'),
+    make('en2km', 'en2km', 'អង់គ្លេស → ខ្មែរ', '🔄'),
+    make('truefalse', 'truefalse', 'ត្រូវ ឬ ខុស', '⚖️'),
+    make('first', 'first', 'អក្សរដំបូង', '🔠'),
+    make('missing', 'missing', 'អក្សរបាត់', '🕳️'),
+    make('odd', 'odd', 'មួយណាខុសគេ', '🤔'),
     make('spell', 'spell', 'ប្រកប', '🔤'),
-    make('write', 'write', 'សរសេរ', '✏️'),
+    make('hear', 'hear', 'ស្ដាប់ប្រយោគ', '👂'),
     make('sentence', 'sentence', 'ប្រយោគ', '💬'),
+    make('write', 'write', 'សរសេរ', '✏️'),
     make('fill', 'fill', 'បំពេញចន្លោះ', '📝'),
     make('story', 'story', 'រឿងខ្លី', '📖'),
+    make('test', 'test', 'ប្រឡងចុងមេរៀន', '🏆'),
   ];
   return lessons.filter((l) => {
     if (l.kind === 'spell') return spellable(unit).length >= 2;
@@ -53,6 +66,9 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
   }
   return a;
 }
+
+/** The lessons that earn a topic's sticker; the others are extra practice. */
+export const CORE: Kind[] = ['learn', 'listen', 'match', 'memory', 'spell', 'write', 'sentence', 'fill', 'story'];
 
 export const REVIEW_SIZE = 8;
 const unitOf = (word: Word) => UNITS.find((u) => u.words.includes(word))!;
@@ -74,6 +90,8 @@ export function buildSteps(lesson: Lesson, random: () => number = Math.random): 
     ({ type: 'pick', ask, word, options: mix([word, ...mix(unitOf(word).words.filter((w) => w !== word)).slice(0, 2)]) });
 
   switch (lesson.kind) {
+    case 'read': case 'name': case 'km2en': case 'en2km': case 'truefalse': case 'odd': case 'first': case 'missing': case 'hear': case 'test':
+      return drills(lesson.kind, lesson.unit, random, mix);
     case 'learn':
       return [
         ...lesson.words.flatMap((word): Step[] => [{ type: 'show', word }, pick(word, 'sound')]),

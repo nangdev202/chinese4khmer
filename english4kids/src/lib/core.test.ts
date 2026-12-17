@@ -1,6 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import clips from '../data/audio.json';
+import images from '../data/images.json';
+import photos from '../data/photos.json';
+import khmer from '../data/khmer-audio.json';
+import { CONSONANTS, EXAMPLES } from '../../shared/quizzes';
 import { ABC, AGE_QUESTION, LEVELS, spoken, UNITS } from '../data/course';
 import { badges, learnedWords } from './awards';
 import { LESSONS, buildSteps, reviewLesson } from './game';
@@ -36,6 +40,10 @@ describe('course', () => {
     expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
   });
 
+  it('gives every topic more than 15 lessons', () => {
+    for (const u of UNITS) expect(LESSONS.filter((l) => l.unit === u).length, u.id).toBeGreaterThan(15);
+  });
+
   it('builds solvable lessons', () => {
     for (const lesson of LESSONS) {
       const steps = buildSteps(lesson);
@@ -43,9 +51,33 @@ describe('course', () => {
       expect(lesson.kind === 'write' && lesson.unit.level < 3).toBe(false);
       for (const s of steps) {
         if (s.type === 'pick') expect(new Set(s.options.map((o) => o.pic)).size).toBe(3);
+        if (s.type === 'choose') {
+          const labels = s.options.map((o) => o.label);
+          expect(new Set(labels).size, `${lesson.id} ${labels}`).toBe(labels.length);
+          expect(labels, lesson.id).toContain(s.answer);
+        }
         if (s.type === 'spell') expect([...s.letters].sort()).toEqual([...s.word.en].sort());
       }
     }
+  });
+
+  it('has a picture for every word and topic', () => {
+    const pics = [...UNITS.flatMap((u) => [u.icon, ...u.words.map((w) => w.pic)]), ...ABC.map((a) => a.pic)];
+    const missing = pics.filter((e) => !e.startsWith('#') && !/^\d+$/.test(e) && !existsSync(`public/img/${(images as Record<string, string>)[e]}`));
+    expect(missing, 'run npm run images').toEqual([]);
+  });
+
+  it('has the file and the credit of every photograph', () => {
+    for (const [word, p] of Object.entries(photos)) {
+      expect(existsSync(`public/photo/${p.file}`), word).toBe(true);
+      expect(p.by && p.license && p.source, word).toBeTruthy();
+    }
+  });
+
+  it('has a recording of every Khmer letter and example word', () => {
+    const keys = [...CONSONANTS.map((c) => `km:${c}`), ...EXAMPLES.map(([c]) => `kmw:${c}`)];
+    const missing = keys.filter((k) => !existsSync(`public/audio/${(khmer as Record<string, string>)[k]?.split('?')[0]}`));
+    expect(missing, 'run scripts/make_khmer_audio.py').toEqual([]);
   });
 
   it('has a recording for everything it says', () => {

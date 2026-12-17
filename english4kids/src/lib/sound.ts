@@ -1,6 +1,7 @@
 import clips from '../data/audio.json';
+import khmer from '../data/khmer-audio.json';
 
-const CLIPS: Record<string, string> = clips;
+const CLIPS: Record<string, string> = { ...clips, ...khmer };
 const player = typeof Audio === 'undefined' ? undefined : new Audio();
 let ctx: AudioContext | undefined;
 
@@ -19,9 +20,20 @@ const EFFECTS = {
   win: [[523, 0, 0.14], [659, 0.12, 0.14], [784, 0.24, 0.14], [1047, 0.36, 0.5]],
 } as const;
 
+const MUTE_KEY = 'english4kids_quiet';
+let quiet = false;
+try { quiet = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* storage blocked */ }
+
+export const isQuiet = () => quiet;
+/** Turns the effects off or on. Spoken words always play: the lessons need them. */
+export function setQuiet(next: boolean) {
+  quiet = next;
+  try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* storage blocked */ }
+}
+
 /** Short synthesised effects: [frequency, start, length]. */
 export function chime(name: keyof typeof EFFECTS) {
-  if (typeof AudioContext === 'undefined') return;
+  if (quiet || typeof AudioContext === 'undefined') return;
   ctx ??= new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
   for (const [freq, at, length] of EFFECTS[name]) {

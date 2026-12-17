@@ -23,6 +23,6 @@ await api('setWebhook', {
   allowed_updates: ['message'],
 });
 await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'English4Kids', web_app: { url: WEBAPP_URL } } });
-await api('setMyCommands', { commands: [{ command: 'start', description: 'ចាប់ផ្ដើមរៀនភាសាអង់គ្លេស' }] });
+await api('setMyCommands', { commands: [{ command: 'start', description: 'ចាប់ផ្ដើមរៀន' }] });
 const info = await api('getWebhookInfo');
 console.log('Webhook set to', info.url, '| waiting updates:', info.pending_update_count, '| last error:', info.last_error_message ?? 'none');
