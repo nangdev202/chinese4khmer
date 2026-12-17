@@ -1,0 +1,82 @@
+{
+ "fish": [
+  "af_heart",
+  1.05,
+  "fish."
+ ],
+ "pig": [
+  "af_bella",
+  1.05,
+  "pig."
+ ],
+ "three": [
+  "af_heart",
+  0.9,
+  "three."
+ ],
+ "six": [
+  "af_bella",
+  1.05,
+  "six."
+ ],
+ "mouth": [
+  "af_sarah",
+  1.05,
+  "mouth."
+ ],
+ "foot": [
+  "af_heart",
+  1.05,
+  "foot."
+ ],
+ "scissors": [
+  "af_heart",
+  1.05,
+  "scissors."
+ ],
+ "soup": [
+  "af_bella",
+  0.9,
+  "soup."
+ ],
+ "dress": [
+  "af_heart",
+  0.9,
+  "dress."
+ ],
+ "socks": [
+  "af_nicole",
+  0.9,
+  "socks."
+ ],
+ "coat": [
+  "af_sarah",
+  1.05,
+  "coat."
+ ],
+ "bed": [
+  "af_heart",
+  0.9,
+  "bed."
+ ],
+ "clock": [
+  "af_heart",
+  1.05,
+  "clock."
+ ],
+ "key": [
+  "af_heart",
+  0.9,
+  "key."
+ ],
+ "walk": [
+  "af_heart",
+  0.9,
+  "walk."
+ ],
+ "eat": [
+  "af_heart",
+  1.05,
+  "eat."
+ ]
+}

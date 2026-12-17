@@ -1,0 +1,105 @@
+import { UNITS, type Fill, type Question, type Sentence, type Story, type Unit, type Word } from '../data/course';
+
+export type Kind = 'learn' | 'listen' | 'match' | 'spell' | 'write' | 'sentence' | 'fill' | 'story' | 'review';
+export interface Lesson { id: string; unit: Unit; kind: Kind; title: string; icon: string; words: Word[] }
+
+export type Step =
+  | { type: 'show'; word: Word }
+  | { type: 'pick'; ask: 'sound' | 'picture' | 'word'; word: Word; options: Word[] }
+  | { type: 'match'; words: Word[] }
+  | { type: 'spell'; word: Word; letters: string[] }
+  | { type: 'sentence'; sentence: Sentence; bank: string[] }
+  | { type: 'write'; word: Word }
+  | { type: 'fill'; fill: Fill; options: string[] }
+  | { type: 'read'; story: Story }
+  | { type: 'question'; story: Story; question: Question; options: string[] };
+
+/** Words that can be spelled: one word, and short enough for the age. */
+const spellable = (unit: Unit) => unit.words.filter((w) => /^[a-z]+$/i.test(w.en) && w.en.length <= [6, 9, 14][unit.level - 1]);
+
+export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
+  const make = (key: string, kind: Kind, title: string, icon: string, words = unit.words): Lesson =>
+    ({ id: `${unit.id}-${key}`, unit, kind, title, icon, words });
+  const lessons = [
+    make('1', 'learn', 'ពាក្យថ្មី ១', '🌱', unit.words.slice(0, 4)),
+    make('2', 'learn', 'ពាក្យថ្មី ២', '🌿', unit.words.slice(4)),
+    make('listen', 'listen', 'ស្ដាប់', '🎧'),
+    make('match', 'match', 'ផ្គូផ្គង', '🧩'),
+    make('spell', 'spell', 'ប្រកប', '🔤'),
+    make('write', 'write', 'សរសេរ', '✏️'),
+    make('sentence', 'sentence', 'ប្រយោគ', '💬'),
+    make('fill', 'fill', 'បំពេញចន្លោះ', '📝'),
+    make('story', 'story', 'រឿងខ្លី', '📖'),
+  ];
+  return lessons.filter((l) => {
+    if (l.kind === 'spell') return spellable(unit).length >= 2;
+    if (l.kind === 'write') return unit.level === 3 && spellable(unit).length >= 2;
+    if (l.kind === 'fill') return unit.fill.length > 0;
+    if (l.kind === 'story') return !!unit.story;
+    return true;
+  });
+});
+
+export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export const REVIEW_SIZE = 8;
+const unitOf = (word: Word) => UNITS.find((u) => u.words.includes(word))!;
+
+/** A practice round: words the child got wrong first, then others already learned. */
+export function reviewLesson(level: number, missed: string[], done: Record<string, number>, random: () => number = Math.random): Lesson | null {
+  const all = UNITS.flatMap((u) => u.words);
+  const wrong = missed.map((en) => all.find((w) => w.en === en)).filter((w): w is Word => !!w);
+  const learned = LESSONS.filter((l) => l.unit.level === level && l.kind === 'learn' && done[l.id]).flatMap((l) => l.words);
+  const words = [...new Set([...wrong, ...shuffle(learned, random)])].slice(0, REVIEW_SIZE);
+  if (words.length < 3) return null;
+  return { id: 'review', unit: unitOf(words[0]), kind: 'review', title: 'រំលឹក', icon: '🔁', words };
+}
+
+export function buildSteps(lesson: Lesson, random: () => number = Math.random): Step[] {
+  const mix = <T>(x: readonly T[]) => shuffle(x, random);
+  // three choices are enough for small children
+  const pick = (word: Word, ask: 'sound' | 'picture' | 'word'): Step =>
+    ({ type: 'pick', ask, word, options: mix([word, ...mix(unitOf(word).words.filter((w) => w !== word)).slice(0, 2)]) });
+
+  switch (lesson.kind) {
+    case 'learn':
+      return [
+        ...lesson.words.flatMap((word): Step[] => [{ type: 'show', word }, pick(word, 'sound')]),
+        ...mix(lesson.words).map((word) => pick(word, 'picture')),
+      ];
+    case 'listen': return mix(lesson.words).map((w, i) => pick(w, i % 2 ? 'word' : 'sound'));
+    case 'match': {
+      const words = mix(lesson.words);
+      return [{ type: 'match', words: words.slice(0, 4) }, { type: 'match', words: words.slice(4, 8) }];
+    }
+    case 'spell':
+      return mix(spellable(lesson.unit)).slice(0, 4)
+        .map((word) => {
+          let letters = mix([...word.en]);
+          if (letters.join('') === word.en) letters = [...letters.slice(1), letters[0]];
+          return { type: 'spell', word, letters };
+        });
+    case 'review':
+      return mix(lesson.words).map((w, i) => pick(w, (['sound', 'picture', 'word'] as const)[i % 3]));
+    case 'write':
+      return mix(spellable(lesson.unit)).slice(0, 5).map((word) => ({ type: 'write', word }));
+    case 'fill':
+      return lesson.unit.fill.map((fill) => ({ type: 'fill', fill, options: mix(fill.options) }));
+    case 'story': {
+      const story = lesson.unit.story!;
+      return [
+        { type: 'read', story },
+        ...story.questions.map((question): Step => ({ type: 'question', story, question, options: mix(question.options) })),
+      ];
+    }
+    case 'sentence':
+      return lesson.unit.sentences.map((sentence) => ({ type: 'sentence', sentence, bank: mix(sentence.en.split(' ')) }));
+  }
+}
