@@ -16,6 +16,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 AUDIO = ROOT / 'public' / 'audio'
 MANIFEST = ROOT / 'src' / 'data' / 'audio.json'
 VOICE, SPEED = 'zf_001', 1.0  # slower speeds garble short words
+# texts that came out clearer with another voice or speed: {text: [voice, speed]}
+OVERRIDES = ROOT / 'scripts' / 'voice_overrides.json'
 MARKS = {'\u0304': '1', '\u0301': '2', '\u030c': '3', '\u0300': '4'}
 ZH_MAP = dict(zip(
     'b p m f d t n l g k h j q x zh ch sh r z c s a o e ie ai ei ao ou an en ang eng er i u v ii iii ve ia ian iang iao in ing iong iou ong ua uai uan uang uei uen ueng uo van vn'.split(),
@@ -126,6 +128,22 @@ def collect(items):
     return texts
 
 
+POLISH = 'p1'  # change this to record everything again after editing polish()
+
+
+def polish(samples, rate):
+    """Same loudness for every clip, with the silence around the speech cut to a short margin."""
+    import numpy as np
+    loud = np.flatnonzero(np.abs(samples) > 0.02 * np.abs(samples).max())
+    samples = samples[max(0, loud[0] - int(0.04 * rate)):loud[-1] + int(0.18 * rate)].copy()
+    voiced = samples[np.abs(samples) > 0.02]
+    gain = min(0.16 / np.sqrt(np.mean(voiced ** 2)), 0.95 / np.abs(samples).max())
+    fade = int(0.01 * rate)
+    samples[:fade] *= np.linspace(0, 1, fade)
+    samples[-fade:] *= np.linspace(1, 0, fade)
+    return samples * gain
+
+
 def main(texts_file, model_dir):
     import soundfile
     from kokoro_onnx import Kokoro
@@ -135,22 +153,24 @@ def main(texts_file, model_dir):
     texts = collect(json.loads(pathlib.Path(texts_file).read_text()))
     AUDIO.mkdir(parents=True, exist_ok=True)
     manifest = {}
+    previous = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
+    overrides = json.loads(OVERRIDES.read_text()) if OVERRIDES.exists() else {}
     with tempfile.TemporaryDirectory() as tmp:
         wav = pathlib.Path(tmp) / 'a.wav'
         for n, (zh, py) in enumerate(sorted(texts.items()), 1):
             sounds = phonemes(zh, py)
-            # the name changes with the sound, so phones never play a stale cached clip
-            name = hashlib.sha1(f'{VOICE}|{SPEED}|{sounds}|{zh}'.encode()).hexdigest()[:12] + '.m4a'
-            manifest[zh] = name
-            if not (AUDIO / name).exists():
-                samples, rate = kokoro.create(sounds, voice=VOICE, speed=SPEED, is_phonemes=True)
-                soundfile.write(wav, samples, rate)
+            voice, speed = overrides.get(zh, (VOICE, SPEED))
+            # The file name stays the same for good, so an app that is still open never asks for a
+            # missing file. Only the ?v= part changes with the sound, to get past cached copies.
+            name = hashlib.sha1(zh.encode()).hexdigest()[:12] + '.m4a'
+            version = hashlib.sha1(f'{voice}|{speed}|{POLISH}|{sounds}|{zh}'.encode()).hexdigest()[:8]
+            manifest[zh] = f'{name}?v={version}'
+            if previous.get(zh) != manifest[zh] or not (AUDIO / name).exists():
+                samples, rate = kokoro.create(sounds, voice=voice, speed=speed, is_phonemes=True)
+                soundfile.write(wav, polish(samples, rate), rate)
                 subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', '40000', str(wav), str(AUDIO / name)], check=True)
             if n % 100 == 0:
                 print(n, '/', len(texts), flush=True)
-    for old in AUDIO.glob('*.m4a'):
-        if old.name not in manifest.values():
-            old.unlink()
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, separators=(',', ':')))
     print('recorded', len(manifest), 'texts')
 

@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { Mascot } from './components/Mascot';
 import { UNITS } from './data/course';
 import { DIALOGUES, type Dialogue } from './data/dialogues';
+import { GRAMMAR, type GrammarPoint } from './data/grammar';
+import { GrammarScreen } from './screens/GrammarScreen';
+import { StudyScreen } from './screens/StudyScreen';
 import { DialogueScreen } from './screens/DialogueScreen';
 import { FlashcardScreen } from './screens/FlashcardScreen';
 import { ICONS, LESSONS, type Lesson } from './lib/lesson';
@@ -30,6 +33,8 @@ export function App() {
   const [speed, setSpeed] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [cards, setCards] = useState(false);
+  const [grammar, setGrammar] = useState<GrammarPoint | null>(null);
+  const [study, setStudy] = useState<(typeof UNITS)[number] | null>(null);
   const [active, setActive] = useState<{ lesson: Lesson; mode: Mode } | null>(null);
 
   useEffect(() => { loadProgress().then(setProgress); }, []);
@@ -60,6 +65,28 @@ export function App() {
         alreadyRead={view.read.includes(dialogue.id)}
         onFinish={() => update(finishDialogue(view, dialogue.id))}
         onExit={() => setDialogue(null)}
+      />
+    );
+  }
+
+  if (grammar) {
+    return (
+      <GrammarScreen
+        point={grammar}
+        alreadyDone={view.read.includes(grammar.id)}
+        onFinish={() => update(finishDialogue(view, grammar.id))}
+        onExit={() => setGrammar(null)}
+      />
+    );
+  }
+
+  // the study page stays open underneath a practice round started from it
+  if (study && !active) {
+    return (
+      <StudyScreen
+        unit={study}
+        onExit={() => setStudy(null)}
+        onPractice={() => setActive({ lesson: { id: 'practice', unit: study, title: '', focus: 'words', words: study.words, sentences: study.sentences }, mode: 'practice' })}
       />
     );
   }
@@ -134,7 +161,7 @@ export function App() {
         </button>
       </header>
 
-      {tab === 'learn' && <Path progress={view} onStart={(lesson) => setActive({ lesson, mode: 'lesson' })} onTest={testOut} />}
+      {tab === 'learn' && <Path progress={view} onStart={(lesson) => setActive({ lesson, mode: 'lesson' })} onTest={testOut} onStudy={setStudy} />}
       {tab === 'quests' && (
         <QuestsScreen
           progress={view}
@@ -163,7 +190,17 @@ export function App() {
               </button>
             ))}
           </div>
-          <h2>ការសន្ទនា ({view.read.length}/{DIALOGUES.length})</h2>
+          <h2>វេយ្យាករណ៍ ({GRAMMAR.filter((g) => view.read.includes(g.id)).length}/{GRAMMAR.length})</h2>
+          <div className="menu">
+            {GRAMMAR.map((g, i) => (
+              <button key={g.id} className={['coral', 'violet', 'gold', 'mint'][i % 4]} onClick={() => { play('tap'); setGrammar(g); }}>
+                <i>{view.read.includes(g.id) ? '✅' : i + 1}</i>
+                <span><b>{g.title}</b><small>{g.pattern}</small></span>
+                <em>›</em>
+              </button>
+            ))}
+          </div>
+          <h2>ការសន្ទនា ({DIALOGUES.filter((d) => view.read.includes(d.id)).length}/{DIALOGUES.length})</h2>
           <div className="badges">
             {DIALOGUES.map((d) => (
               <button key={d.id} onClick={() => { play('tap'); setDialogue(d); }}>
@@ -192,7 +229,9 @@ export function App() {
   );
 }
 
-function Path({ progress, onStart, onTest }: { progress: Progress; onStart: (l: Lesson) => void; onTest: (l: Lesson) => void }) {
+function Path({ progress, onStart, onTest, onStudy }: {
+  progress: Progress; onStart: (l: Lesson) => void; onTest: (l: Lesson) => void; onStudy: (u: (typeof UNITS)[number]) => void;
+}) {
   const nextId = LESSONS.find((l) => !progress.done[l.id])?.id;
   const xp = todayXp(progress);
   const currentUnit = LESSONS.find((l) => l.id === nextId)?.unit.id;
@@ -219,6 +258,7 @@ function Path({ progress, onStart, onTest }: { progress: Progress; onStart: (l: 
               <small>ជំពូក {u + 1} · {LESSONS.filter((l) => l.unit.id === unit.id && progress.done[l.id]).length}/{LESSONS.filter((l) => l.unit.id === unit.id).length}</small>
               <b>{unit.title}</b>
             </div>
+            <button aria-label="មេរៀនពេញ" onClick={(e) => { e.stopPropagation(); play('tap'); onStudy(unit); }}>📘</button>
             {unit.id === currentUnit && (
               <button onClick={(e) => { e.stopPropagation(); onTest(LESSONS.find((l) => l.unit.id === unit.id)!); }}>⏩ ប្រឡងរំលង</button>
             )}

@@ -235,3 +235,10 @@ footer:empty { display: none; }
   .lesson footer .btn { margin-top: 2px; padding: 8px; }
   .lesson .feedback { margin-bottom: 4px; line-height: 1.5; }
 }
+.pattern { padding: 14px; font-weight: 800; font-size: 1.15rem; text-align: center; }
+.feedback { position: relative; padding-right: 3.2rem; }
+.replay { position: absolute; right: 0; top: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--info) 16%, var(--card)); padding: 4px 12px; font-size: 1.15rem; }
+.bubble.now { border-color: var(--info); box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 30%, transparent); }
+.recap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 8px; }
+.recap button { display: flex; flex-direction: column; align-items: center; min-width: 5rem; padding: 6px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.center:has(.recap) { justify-content: safe center; }

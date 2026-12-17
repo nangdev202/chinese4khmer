@@ -3,6 +3,7 @@ import { Mascot } from '../components/Mascot';
 import type { Word } from '../data/course';
 import { distinct, optionsFor, shuffle } from '../lib/lesson';
 import { play } from '../lib/sound';
+import { speak } from '../lib/speech';
 import { haptic } from '../lib/telegram';
 
 const SECONDS = 60;
@@ -22,6 +23,8 @@ export function SpeedScreen({ words, best, onFinish, onExit }: Props) {
   const [left, setLeft] = useState(SECONDS);
   const [wrong, setWrong] = useState('');
   const [previousBest] = useState(best);
+
+  useEffect(() => { speak(round.word.zh); }, [round]);
 
   useEffect(() => {
     const end = Date.now() + SECONDS * 1000;

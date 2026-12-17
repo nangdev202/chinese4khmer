@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import clips from '../data/audio.json';
 import { UNITS } from '../data/course';
 import { DIALOGUES } from '../data/dialogues';
+import { GRAMMAR } from '../data/grammar';
 import { LESSONS, buildExercises, drillExercises } from './lesson';
 import { samePinyin, toneVariants } from './pinyin';
 import { checkIn, checkinState, chestState, claim, dailyQuests, milestones, openChest, weeklyQuests } from './quests';
@@ -19,9 +20,22 @@ describe('course', () => {
       ...UNITS.flatMap((u) => u.words.map((w) => w.zh)),
       ...UNITS.flatMap((u) => u.sentences.flatMap((s) => [s.tiles.join(''), ...s.tiles])),
       ...DIALOGUES.flatMap((d) => d.lines.map((l) => l.zh)),
+      ...GRAMMAR.flatMap((g) => g.examples.map((e) => e.zh)),
+      ...GRAMMAR.flatMap((g) => g.quiz.map((q) => q.q.replace('___', q.options[0]))),
     ];
-    const missing = texts.filter((t) => !existsSync(`public/audio/${(clips as Record<string, string>)[t]}`));
+    const missing = texts.filter((t) => !existsSync(`public/audio/${(clips as Record<string, string>)[t]?.split('?')[0]}`));
     expect(missing, 'run scripts/make_audio.py').toEqual([]);
+  });
+
+  it('has well-formed grammar lessons', () => {
+    expect(new Set(GRAMMAR.map((g) => g.id)).size).toBe(GRAMMAR.length);
+    for (const g of GRAMMAR) {
+      expect(g.examples.every((e) => e.zh && e.py && e.km), g.id).toBe(true);
+      for (const q of g.quiz) {
+        expect(q.q.split('___').length, q.q).toBe(2);
+        expect(new Set(q.options).size, q.q).toBe(3);
+      }
+    }
   });
 
   it('has well-formed conversations', () => {

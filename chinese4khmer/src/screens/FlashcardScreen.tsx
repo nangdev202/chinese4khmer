@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Word } from '../data/course';
 import { distinct, shuffle } from '../lib/lesson';
@@ -15,6 +15,8 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
   const [open, setOpen] = useState(false);
   const [known, setKnown] = useState(0);
   const word = deck[index];
+
+  useEffect(() => { if (word) speak(word.zh); }, [word]);
 
   if (!word) {
     return (

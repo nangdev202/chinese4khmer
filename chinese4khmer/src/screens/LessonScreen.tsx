@@ -6,7 +6,7 @@ import { buildExercises, drillExercises, shuffle, type Exercise, type Lesson } f
 import { REFILL_COST, type Progress } from '../lib/progress';
 import { play } from '../lib/sound';
 import { samePinyin } from '../lib/pinyin';
-import { canSpeak, speak } from '../lib/speech';
+import { canSpeak, preload, speak } from '../lib/speech';
 import { confirmClose, haptic } from '../lib/telegram';
 
 export type Mode = 'lesson' | 'practice' | 'test';
@@ -43,6 +43,10 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
 
   const ex = queue[step];
 
+  useEffect(() => {
+    preload([...lesson.words.map((w) => w.zh), ...lesson.sentences.flatMap((s) => [s.tiles.join(''), ...s.tiles])]);
+  }, [lesson]);
+
   useEffect(() => play('start'), []);
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
   // once answered, say the word or sentence, just after the right/wrong effect
@@ -62,7 +66,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   }, [reward]);
 
   useEffect(() => {
-    if (ex?.kind === 'intro' || (ex?.kind === 'choice' && ex.mode === 'listen')) speak(ex.word.zh);
+    if (ex?.kind === 'intro' || (ex?.kind === 'choice' && (ex.mode === 'listen' || ex.mode === 'zh-km'))) speak(ex.word.zh);
   }, [ex]);
 
   if (reward) {
@@ -75,6 +79,11 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
           <div><b>+{reward.xp}</b><span>XP</span></div>
           <div><b>+{reward.gems}</b><span>ត្បូង</span></div>
           <div><b>{mistakes}</b><span>កំហុស</span></div>
+        </div>
+        <div className="recap">
+          {lesson.words.slice(0, 8).map((w) => (
+            <button key={w.zh} onClick={() => speak(w.zh)}><span className="hanzi small">{w.zh}</span><small>{w.km}</small></button>
+          ))}
         </div>
         {practice && <p>អ្នកទទួលបានបេះដូង ១ ❤️</p>}
         <button className="btn primary" onClick={onExit}>បន្ត</button>
@@ -272,6 +281,9 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
         {result && (
           <div className="feedback">
             <b>{result === 'right' ? 'ត្រឹមត្រូវ! 🎉' : 'មិនទាន់ត្រូវទេ'}</b>
+            {('word' in ex || 'sentence' in ex) && (
+              <button className="replay" aria-label="ស្ដាប់ម្ដងទៀត" onClick={() => speak('word' in ex ? ex.word.zh : ex.sentence.tiles.join(''))}>🔊</button>
+            )}
             {result === 'right' && combo >= 3 && <span className="combo">🔥 ត្រូវ {combo} ដងជាប់គ្នា!</span>}
             {result === 'wrong' && 'word' in ex && <span>ចម្លើយ៖ {ex.word.zh} · {ex.word.py} · {ex.word.km}</span>}
             {result === 'wrong' && ex.kind === 'meaning' && <span>ចម្លើយ៖ {ex.sentence.km}</span>}

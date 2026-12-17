@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Dialogue } from '../data/dialogues';
 import { shuffle } from '../lib/lesson';
@@ -19,6 +19,17 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
   const right = picked === current?.options[0];
 
   useEffect(() => play('start'), []);
+
+  // "play all" reads the lines in turn; any change of screen stops it
+  const [playing, setPlaying] = useState(-1);
+  const timer = useRef<number>(undefined);
+  const stop = () => { clearTimeout(timer.current); setPlaying(-1); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const playFrom = (i: number) => {
+    if (i >= dialogue.lines.length) return setPlaying(-1);
+    setPlaying(i);
+    speak(dialogue.lines[i].zh, 1, () => { timer.current = window.setTimeout(() => playFrom(i + 1), 350); });
+  };
 
   if (done) {
     return (
@@ -42,10 +53,11 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
           <>
             <div className="toggles">
               <button className={showPinyin ? 'on' : ''} onClick={() => { play('tap'); setShowPinyin(!showPinyin); }}>Pinyin</button>
+              <button className={playing >= 0 ? 'on' : ''} onClick={() => (playing >= 0 ? stop() : playFrom(0))}>{playing >= 0 ? '⏹ បញ្ឈប់' : '▶️ ស្ដាប់ទាំងអស់'}</button>
               <button className={showKhmer ? 'on' : ''} onClick={() => { play('tap'); setShowKhmer(!showKhmer); }}>ខ្មែរ</button>
             </div>
             {dialogue.lines.map((line, i) => (
-              <button key={i} className={`bubble who${line.who}`} onClick={() => speak(line.zh)}>
+              <button key={i} className={`bubble who${line.who} ${playing === i ? 'now' : ''}`} onClick={() => { stop(); speak(line.zh); }}>
                 <span className="hanzi line">{line.zh}</span>
                 {showPinyin && <small>{line.py}</small>}
                 {showKhmer && <span>{line.km}</span>}
@@ -73,7 +85,7 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
       </main>
       <footer>
         {question < 0 ? (
-          <button className="btn primary" onClick={() => { play('next'); setQuestion(0); }}>ឆ្លើយសំណួរ</button>
+          <button className="btn primary" onClick={() => { stop(); play('next'); setQuestion(0); }}>ឆ្លើយសំណួរ</button>
         ) : (
           <button
             className="btn primary"

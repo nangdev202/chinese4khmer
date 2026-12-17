@@ -16,8 +16,16 @@ if (player && typeof window !== 'undefined') {
   }, { once: true, capture: true });
 }
 
-export function speak(text: string, rate = 1) {
+/** Downloads clips ahead of time, so they play without a pause when needed. */
+export function preload(texts: string[]) {
+  for (const text of new Set(texts)) {
+    if (CLIPS[text]) fetch(`./audio/${CLIPS[text]}`).catch(() => {});
+  }
+}
+
+export function speak(text: string, rate = 1, onEnd?: () => void) {
   if (!player) return;
+  player.onended = onEnd ?? null;
   const file = CLIPS[text];
   if (!file) return deviceVoice(text, rate);
   player.pause();
