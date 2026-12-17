@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Mascot } from '../components/Mascot';
 import { WriteButton } from '../components/Write';
 import type { Word } from '../data/course';
-import { buildExercises, shuffle, type Exercise, type Lesson } from '../lib/lesson';
+import { buildExercises, drillExercises, shuffle, type Exercise, type Lesson } from '../lib/lesson';
 import { REFILL_COST, type Progress } from '../lib/progress';
 import { play } from '../lib/sound';
 import { samePinyin } from '../lib/pinyin';
@@ -24,9 +24,8 @@ interface Props {
 
 export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFinish, onExit }: Props) {
   const initial = useMemo(() => {
-    const all = buildExercises(lesson, canSpeak);
-    if (mode === 'lesson') return all;
-    return shuffle(all.filter((e) => e.kind !== 'intro')).slice(0, mode === 'test' ? 12 : 8);
+    if (mode === 'lesson') return buildExercises(lesson, canSpeak);
+    return drillExercises(lesson.words, lesson.sentences, canSpeak, mode === 'test' ? 12 : 8);
   }, [lesson, mode]);
   const practice = mode === 'practice';
   const test = mode === 'test';
@@ -43,6 +42,19 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   const [reward, setReward] = useState<{ xp: number; gems: number } | null>(null);
 
   const ex = queue[step];
+
+  useEffect(() => play('start'), []);
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+  // once answered, say the word or sentence, just after the right/wrong effect
+  useEffect(() => {
+    if (!result || !ex) return;
+    const text = 'word' in ex ? ex.word.zh : 'sentence' in ex ? ex.sentence.tiles.join('') : '';
+    if (!text) return;
+    const timer = setTimeout(() => speak(text), 500);
+    return () => clearTimeout(timer);
+  }, [result]);
+  const failed = (test && mistakes > TEST_MAX_MISTAKES && !result) || (mode === 'lesson' && progress.hearts === 0 && !result);
+  useEffect(() => { if (failed) play('lose'); }, [failed]);
 
   useEffect(() => {
     confirmClose(!reward);
@@ -96,6 +108,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   }
 
   const next = () => {
+    if (step + 1 < queue.length) play('next');
     setPicked(null);
     setTiles([]);
     setTyped('');
@@ -110,7 +123,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   const grade = (ok: boolean) => {
     setResult(ok ? 'right' : 'wrong');
     haptic(ok ? 'success' : 'error');
-    play(ok ? 'right' : 'wrong');
+    play(!ok ? 'wrong' : combo >= 2 && (combo + 1) % 3 === 0 ? 'combo' : 'right');
     setCombo(ok ? combo + 1 : 0);
     onAnswer(ok, 'word' in ex ? ex.word.zh : undefined);
     if (ok) setSolved((n) => n + 1);
@@ -147,8 +160,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
               <div className="hanzi big">{ex.word.zh}</div>
               <div className="pinyin">{ex.word.py}</div>
               <div className="meaning">{ex.word.km}</div>
-              <SpeakButtons text={ex.word.zh} />
-              <div className="speak"><WriteButton word={ex.word} /></div>
+              <SpeakButtons text={ex.word.zh}><WriteButton word={ex.word} /></SpeakButtons>
             </div>
           </>
         )}
@@ -175,9 +187,9 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
                   disabled={!!result}
                   onClick={() => {
                     haptic('tap');
-                    play('tap');
                     setPicked(o.zh);
                     if (ex.mode === 'km-zh') speak(o.zh);
+                    else play('tap');
                   }}
                 >
                   {ex.mode === 'km-zh' ? <span className="hanzi small">{o.zh}</span> : ex.mode === 'pinyin' ? o.py : o.km}
@@ -249,7 +261,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
             </div>
             <div className="bank">
               {ex.bank.map((t, i) => (
-                <button key={i} className="tile" disabled={!!result || tiles.includes(i)} onClick={() => { haptic('tap'); play('tap'); speak(t); setTiles([...tiles, i]); }}>{t}</button>
+                <button key={i} className="tile" disabled={!!result || tiles.includes(i)} onClick={() => { haptic('tap'); speak(t); setTiles([...tiles, i]); }}>{t}</button>
               ))}
             </div>
           </>
@@ -287,12 +299,13 @@ function Confetti() {
   );
 }
 
-function SpeakButtons({ text }: { text: string }) {
+function SpeakButtons({ text, children }: { text: string; children?: ReactNode }) {
   if (!canSpeak) return null;
   return (
     <div className="speak">
       <button onClick={() => speak(text)} aria-label="ស្ដាប់">🔊</button>
       <button onClick={() => speak(text, 0.45)} aria-label="ស្ដាប់យឺតៗ">🐢</button>
+      {children}
     </div>
   );
 }
@@ -306,8 +319,8 @@ function Match({ pairs, onDone }: { pairs: Word[]; onDone: () => void }) {
 
   const tap = (side: 'l' | 'r', zh: string) => {
     haptic('tap');
-    play('tap');
     if (side === 'l') speak(zh);
+    else play('tap');
     setBad(false);
     if (!sel || sel.side === side) return setSel({ side, zh });
     setSel(null);
@@ -318,6 +331,7 @@ function Match({ pairs, onDone }: { pairs: Word[]; onDone: () => void }) {
     }
     const all = [...matched, zh];
     setMatched(all);
+    if (all.length < pairs.length) play('match');
     if (all.length === pairs.length) onDone();
   };
 

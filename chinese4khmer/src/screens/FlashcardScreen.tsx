@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Word } from '../data/course';
-import { shuffle } from '../lib/lesson';
+import { distinct, shuffle } from '../lib/lesson';
 import { play } from '../lib/sound';
 import { speak } from '../lib/speech';
 
@@ -10,7 +10,7 @@ const DECK = 10;
 interface Props { words: Word[]; onAnswer: (zh: string, known: boolean) => void; onExit: () => void }
 
 export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
-  const [deck] = useState(() => shuffle(words).slice(0, DECK));
+  const [deck] = useState(() => distinct(shuffle(words)).slice(0, DECK));
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const [known, setKnown] = useState(0);
@@ -29,7 +29,7 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
   }
 
   const answer = (ok: boolean) => {
-    play('tap');
+    play(index + 1 === deck.length ? 'finish' : ok ? 'match' : 'next');
     onAnswer(word.zh, ok);
     if (ok) setKnown(known + 1);
     setOpen(false);
@@ -44,7 +44,7 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
         <span className="hearts">{index + 1}/{deck.length}</span>
       </header>
       <main>
-        <button className="card flash" onClick={() => { play('tap'); setOpen(!open); speak(word.zh); }}>
+        <button className="card flash" onClick={() => { if (open) play('flip'); else speak(word.zh); setOpen(!open); }}>
           <span className="hanzi big">{word.zh}</span>
           {open ? (
             <>

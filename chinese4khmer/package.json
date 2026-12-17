@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "bot": "node --env-file=.env bot/bot.mjs"
+    "bot:setup": "node --env-file=.env bot/bot.mjs"
   },
   "dependencies": {
     "hanzi-writer": "^3.7.3",
@@ -16,6 +16,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

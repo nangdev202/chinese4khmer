@@ -4,7 +4,7 @@ import { UNITS } from './data/course';
 import { DIALOGUES, type Dialogue } from './data/dialogues';
 import { DialogueScreen } from './screens/DialogueScreen';
 import { FlashcardScreen } from './screens/FlashcardScreen';
-import { ICONS, LESSONS, shuffle, type Lesson } from './lib/lesson';
+import { ICONS, LESSONS, type Lesson } from './lib/lesson';
 import {
   DAILY_GOAL, FREEZE_COST, MAX_FREEZES, MAX_HEARTS, REFILL_COST,
   buyFreeze, countCorrect, currentStreak, finishDialogue, finishLesson, finishSpeed, loseHeart, recordAnswer, refill, regenerate, todayXp, type Progress,
@@ -106,8 +106,9 @@ export function App() {
   }
 
   const practice = () => {
-    const pool = learned.length ? learned : [LESSONS[0]];
-    setActive({ lesson: shuffle(pool)[0], mode: 'practice' });
+    const words = learned.length ? [...new Set(learned.flatMap((l) => l.words))] : UNITS[0].words;
+    const unit = { ...UNITS[0], id: 'practice', words, sentences: [] };
+    setActive({ lesson: { id: 'practice', unit, title: '', focus: 'words', words, sentences: [] }, mode: 'practice' });
   };
   const weakWords = ALL_WORDS.filter((x) => view.weak[x.zh]).sort((a, b) => view.weak[b.zh] - view.weak[a.zh]);
   const reviewMistakes = () => {
@@ -254,7 +255,7 @@ function Words({ progress }: { progress: Progress }) {
   return (
     <main>
       <input className="search" type="search" placeholder="ស្វែងរក៖ ខ្មែរ 中文 ឬ pinyin" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <h2>ពាក្យដែលបានរៀន ({known.length})</h2>
+      <h2>{q ? 'លទ្ធផលស្វែងរក' : 'ពាក្យដែលបានរៀន'} ({shown.length})</h2>
       {known.length === 0 && !q && <p className="hint">បញ្ចប់មេរៀនដំបូង ដើម្បីឃើញពាក្យនៅទីនេះ។</p>}
       <ul className="words">
         {shown.map((x) => (

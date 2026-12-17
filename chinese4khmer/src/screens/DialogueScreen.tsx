@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Dialogue } from '../data/dialogues';
 import { shuffle } from '../lib/lesson';
@@ -17,6 +17,8 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
   const done = question >= dialogue.questions.length;
   const current = dialogue.questions[question];
   const right = picked === current?.options[0];
+
+  useEffect(() => play('start'), []);
 
   if (done) {
     return (
@@ -39,8 +41,8 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
         {question < 0 ? (
           <>
             <div className="toggles">
-              <button className={showPinyin ? 'on' : ''} onClick={() => setShowPinyin(!showPinyin)}>Pinyin</button>
-              <button className={showKhmer ? 'on' : ''} onClick={() => setShowKhmer(!showKhmer)}>ខ្មែរ</button>
+              <button className={showPinyin ? 'on' : ''} onClick={() => { play('tap'); setShowPinyin(!showPinyin); }}>Pinyin</button>
+              <button className={showKhmer ? 'on' : ''} onClick={() => { play('tap'); setShowKhmer(!showKhmer); }}>ខ្មែរ</button>
             </div>
             {dialogue.lines.map((line, i) => (
               <button key={i} className={`bubble who${line.who}`} onClick={() => speak(line.zh)}>
@@ -71,7 +73,7 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
       </main>
       <footer>
         {question < 0 ? (
-          <button className="btn primary" onClick={() => setQuestion(0)}>ឆ្លើយសំណួរ</button>
+          <button className="btn primary" onClick={() => { play('next'); setQuestion(0); }}>ឆ្លើយសំណួរ</button>
         ) : (
           <button
             className="btn primary"

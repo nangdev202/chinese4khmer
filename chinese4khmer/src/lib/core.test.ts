@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import clips from '../data/audio.json';
 import { UNITS } from '../data/course';
 import { DIALOGUES } from '../data/dialogues';
-import { LESSONS, buildExercises } from './lesson';
+import { LESSONS, buildExercises, drillExercises } from './lesson';
 import { samePinyin, toneVariants } from './pinyin';
 import { checkIn, checkinState, chestState, claim, dailyQuests, milestones, openChest, weeklyQuests } from './quests';
 import { HEART_MS, buyFreeze, finishSpeed, finishDialogue, currentStreak, recordAnswer, finishLesson, fresh, loseHeart, refill, regenerate } from './progress';
@@ -11,6 +13,16 @@ const noon = new Date(2026, 0, 10, 12).getTime();
 
 describe('course', () => {
   it('has 40 chapters', () => expect(UNITS).toHaveLength(40));
+
+  it('has a recording for every text it can speak', () => {
+    const texts = [
+      ...UNITS.flatMap((u) => u.words.map((w) => w.zh)),
+      ...UNITS.flatMap((u) => u.sentences.flatMap((s) => [s.tiles.join(''), ...s.tiles])),
+      ...DIALOGUES.flatMap((d) => d.lines.map((l) => l.zh)),
+    ];
+    const missing = texts.filter((t) => !existsSync(`public/audio/${(clips as Record<string, string>)[t]}`));
+    expect(missing, 'run scripts/make_audio.py').toEqual([]);
+  });
 
   it('has well-formed conversations', () => {
     expect(new Set(DIALOGUES.map((d) => d.id)).size).toBe(DIALOGUES.length);
@@ -49,6 +61,22 @@ describe('course', () => {
     expect(samePinyin('ni ha', 'nǐ hǎo')).toBe(false);
     expect(toneVariants('mā')).toEqual(['má', 'mǎ', 'mà']);
     expect(toneVariants('ma')).toEqual([]);
+  });
+
+  it('gives every Chinese word its own meaning', () => {
+    const km = UNITS.flatMap((u) => u.words.map((w) => w.km));
+    expect(km.filter((x, i) => km.indexOf(x) !== i)).toEqual([]);
+  });
+
+  it('never asks the same answer twice in a practice or test round', () => {
+    for (const unit of UNITS) {
+      for (const size of [8, 12]) {
+        const round = drillExercises([...unit.words, ...unit.words], unit.sentences, true, size);
+        const answers = round.flatMap((e) => (e.kind === 'choice' ? [e.word.zh] : e.kind === 'match' ? e.pairs.map((w) => w.zh) : []));
+        expect(new Set(answers).size, unit.id).toBe(answers.length);
+        for (const e of round) if (e.kind === 'choice') expect(new Set(e.options.map((o) => o.km)).size).toBe(4);
+      }
+    }
   });
 
   it('builds solvable exercises for every lesson', () => {

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Word } from '../data/course';
-import { optionsFor, shuffle } from '../lib/lesson';
+import { distinct, optionsFor, shuffle } from '../lib/lesson';
 import { play } from '../lib/sound';
 import { haptic } from '../lib/telegram';
 
@@ -10,8 +10,11 @@ const SECONDS = 60;
 interface Props { words: Word[]; best: number; onFinish: (score: number) => void; onExit: () => void }
 
 export function SpeedScreen({ words, best, onFinish, onExit }: Props) {
+  const queue = useRef<Word[]>([]);
+  // every word comes up once before any word repeats
   const next = (previous?: Word) => {
-    const word = shuffle(words.filter((w) => w !== previous))[0];
+    if (!queue.current.length) queue.current = shuffle(distinct(words).filter((w) => w !== previous));
+    const word = queue.current.pop()!;
     return { word, options: optionsFor(word, words) };
   };
   const [round, setRound] = useState(() => next());

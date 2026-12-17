@@ -15,11 +15,13 @@ XP, streaks, gems, badges, sound effects, stroke-order writing, a speed game and
 1. In Telegram, open **@BotFather**, send `/newbot` and copy the token.
 2. Host the app on any HTTPS static host. For Vercel: `npx vercel --prod`
    (framework: Vite, output folder `dist`).
-3. `cp .env.example .env`, then fill in `BOT_TOKEN` and `WEBAPP_URL`.
-4. `npm run bot`, then send `/start` to your bot.
+3. `cp .env.example .env` and fill in all three values.
+4. Add the same three values to the Vercel project as environment variables, then
+   deploy again.
+5. `npm run bot:setup`, then send `/start` to your bot.
 
-The bot process must keep running to answer `/start`. The menu button it sets
-keeps working after you stop it.
+The bot runs on Vercel ([api/telegram.mjs](api/telegram.mjs)), so no computer
+needs to stay on.
 
 ## Add lessons
 
@@ -29,8 +31,9 @@ new words, plus skill lessons built from the same words (see `lessonsOf` in
 
 ## Limits of this version
 
-- Audio uses the device's built-in Chinese voice. Some phones have none, so test
-  on real devices; recorded audio files would be more reliable.
+- Audio is recorded with the Kokoro-82M v1.1-zh voice model (Apache 2.0). After
+  adding or changing Chinese text, run `scripts/make_audio.py` (see its header).
+  A test fails if any text has no recording.
 - Progress is stored in Telegram CloudStorage and on the device. A user can edit
   it, so a leaderboard or payments need a server that validates `initData`.
 - Have a native Khmer speaker and a Chinese teacher proofread the course text.

@@ -76,6 +76,35 @@ export function optionsFor(word: Word, pool: Word[], random: () => number = Math
   return shuffle(picked, random);
 }
 
+/** Drops words that would look the same as an earlier one (same characters or meaning). */
+export function distinct(words: Word[]): Word[] {
+  const seen = new Set<string>();
+  return words.filter((w) => {
+    if (seen.has(w.zh) || seen.has(w.km)) return false;
+    seen.add(w.zh).add(w.km);
+    return true;
+  });
+}
+
+/**
+ * A practice or test round: every word appears once only, either in the matching
+ * board or in one question, so no answer comes up twice.
+ */
+export function drillExercises(words: Word[], sentences: Sentence[], canListen: boolean, size = 8, random: () => number = Math.random): Exercise[] {
+  const pool = shuffle(distinct(words), random);
+  const board = pool.length >= size + 4 ? pool.slice(size, size + 4) : [];
+  const modes: ChoiceMode[] = ['zh-km', 'km-zh', canListen ? 'listen' : 'read', 'pinyin'];
+  const out: Exercise[] = pool.slice(0, size).map((word, i) => ({
+    kind: 'choice', word, mode: modes[i % modes.length], options: optionsFor(word, pool, random),
+  }));
+  if (board.length) out.splice(Math.floor(out.length / 2), 0, { kind: 'match', pairs: board });
+  for (const sentence of shuffle(sentences, random).slice(0, 2)) {
+    const extra = shuffle(pool.filter((w) => !sentence.tiles.includes(w.zh)), random).slice(0, 2).map((w) => w.zh);
+    out.push({ kind: 'build', sentence, bank: shuffle([...sentence.tiles, ...extra], random) });
+  }
+  return out;
+}
+
 export function buildExercises(lesson: Lesson, canListen: boolean, random: () => number = Math.random): Exercise[] {
   const pool = lesson.unit.words;
   const pick = (n: number, from: Word[] = lesson.words) => shuffle(from, random).slice(0, n);
@@ -103,8 +132,9 @@ export function buildExercises(lesson: Lesson, canListen: boolean, random: () =>
     }
     case 'match': {
       const words = pick(lesson.words.length);
-      const rounds = [words.slice(0, 4), words.slice(4, 8), pick(4)].filter((r) => r.length > 1);
-      return [...rounds.map(match), ...pick(4).map((w) => choice(w, 'zh-km'))];
+      const rounds = [words.slice(0, 4), words.slice(4, 8), words.slice(8, 12)].filter((r) => r.length > 1);
+      const rest = words.length >= 16 ? words.slice(12, 16) : pick(4);
+      return [...rounds.map(match), ...rest.map((w) => choice(w, 'zh-km'))];
     }
     case 'listen': return pick(8).map((w) => choice(w, 'listen'));
     case 'read': return pick(8).map((w) => choice(w, 'read'));
@@ -115,9 +145,9 @@ export function buildExercises(lesson: Lesson, canListen: boolean, random: () =>
     case 'type': return pick(6).map((word) => ({ kind: 'type', word }));
     case 'sentence': return [...lesson.sentences.map(meaning), ...lesson.sentences.map(build)];
     case 'review': {
-      const words = pick(6);
+      const words = pick(10);
       const modes = ['km-zh', 'listen', 'pinyin'] as const;
-      return [match(words.slice(0, 4)), ...words.map((w, i) => choice(w, modes[i % 3])), ...lesson.sentences.map(build)];
+      return [match(words.slice(0, 4)), ...words.slice(4).map((w, i) => choice(w, modes[i % 3])), ...lesson.sentences.map(build)];
     }
   }
 }

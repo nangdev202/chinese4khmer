@@ -214,3 +214,24 @@ footer.right .btn.primary { background: linear-gradient(135deg, #4fb094, #76c7a4
 nav { background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(10px); }
 nav button span { padding: 0 14px; border-radius: 999px; transition: background .2s; }
 nav button.on span { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+footer:empty { display: none; }
+/* short phones: keep a whole exercise on screen */
+@media (max-height: 660px) {
+  .lesson header { padding: 8px 14px; }
+  .lesson main { padding: 2px 16px 10px; }
+  .lesson h2 { margin: 2px 0 6px; font-size: 1rem; }
+  .lesson .hanzi { font-size: 2rem; }
+  .lesson .hanzi.big { font-size: 3.2rem; }
+  .lesson .hanzi.small, .lesson .hanzi.line { font-size: 1.3rem; }
+  .lesson .prompt { margin-bottom: 10px; }
+  .lesson .speak { margin-top: 4px; gap: 10px; }
+  .lesson .speak button { font-size: 1.15rem; padding: 3px 14px; }
+  .lesson .pinyin { font-size: .95rem; line-height: 1.5; }
+  .lesson .options, .lesson .match > div { gap: 7px; }
+  .lesson .option { min-height: 2.8rem; padding: 4px 10px; }
+  .lesson .card { padding: 18px 14px; }
+  .lesson footer { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+  .lesson footer .btn { margin-top: 2px; padding: 8px; }
+  .lesson .feedback { margin-bottom: 4px; line-height: 1.5; }
+}
