@@ -8,6 +8,7 @@ export interface Rig {
   body: THREE.Group;
   head: THREE.Group;
   headY: number;
+  bodyY: number;
   headR: number;
   eyeY: number;
   tail?: THREE.Object3D;
@@ -21,6 +22,12 @@ export interface Rig {
   frown: THREE.Object3D;
   open: THREE.Object3D;
   egg?: THREE.Object3D;
+  /** pink hearts that replace the eyes when the pet feels loved */
+  hearts: THREE.Group;
+  /** things that appear for a moment: a bed for sleeping, a cookie for eating, a ball for playing */
+  bed: THREE.Group;
+  treat: THREE.Group;
+  ball: THREE.Mesh;
 }
 
 /* ---------- materials ---------- */
@@ -133,6 +140,37 @@ const toes = (parent: THREE.Object3D, x: number, y: number, z: number, r: number
   for (let i = 0; i < n; i++) parent.add(put(ell(r, 1, 0.8, 1.1, m), x + (i - (n - 1) / 2) * r * 1.5, y, z + r * 0.4 - Math.abs(i - (n - 1) / 2) * r * 0.35));
 };
 
+/** A heart you can see from the side, for heart eyes. */
+function heart(size: number, m: THREE.Material) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, -0.5);
+  sh.bezierCurveTo(-0.95, 0.05, -0.55, 0.85, 0, 0.4);
+  sh.bezierCurveTo(0.55, 0.85, 0.95, 0.05, 0, -0.5);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 4, curveSegments: 18 });
+  g.center();
+  g.scale(size, size, size);
+  return mesh(g, m);
+}
+/** The bed, cookie and ball that the moods bring along. */
+function props(rig: Rig) {
+  const pink = fur('#ffb6d0', 0.4);
+  rig.bed.add(put(ell(1.12, 1, 0.16, 1.12, pink), 0, 0.02, 0), put(mesh(new THREE.TorusGeometry(1.02, 0.15, 16, 48), fur('#ff8fb8', 0.5)), 0, 0.12, 0, Math.PI / 2), put(ell(0.5, 1.2, 0.55, 0.8, fur('#ffffff', 0.4)), 0, 0.32, -0.62));
+  const cookie = mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.08, 28), skin('#d9a35b', 0.7));
+  cookie.rotation.x = Math.PI / 2;
+  rig.treat.add(cookie);
+  for (const [x, y] of [[-0.07, 0.05], [0.08, 0.08], [0.02, -0.08], [0.1, -0.04]] as const) rig.treat.add(put(ell(0.03, 1, 1, 0.6, skin('#5a3a22', 0.8)), x, y, 0.04));
+  rig.treat.position.set(0, 1.2, 0.84);
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d')!;
+  ['#ff5d73', '#ffd23f', '#3fb8ff', '#ffffff', '#7ddc6f', '#ff9f43', '#c58cf0', '#ffffff'].forEach((col, i) => { g.fillStyle = col; g.fillRect(i * 32, 0, 32, 128); });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  rig.ball.material = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.35, clearcoat: 0.5 });
+  rig.ball.position.set(1.05, 0.3, 0.55);
+  rig.bed.visible = rig.treat.visible = rig.ball.visible = rig.hearts.visible = false;
+}
+
 /* ---------- looks ---------- */
 
 type Look = [body: string, belly: string, iris: string];
@@ -151,7 +189,7 @@ function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: 
   const R = rig.headR;
   const spread = (o.spread ?? 0.36) * R;
   const y = (o.y ?? 0.08) * R;
-  const eyeR = R * (o.eye ?? 0.125);
+  const eyeR = R * (o.eye ?? 0.135);
   const z = (x: number, yy: number, r = R) => Math.sqrt(Math.max(0.04, r * r - x * x - yy * yy));
   rig.eyeY = y;
   const ink = gloss('#14161a');
@@ -168,6 +206,7 @@ function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: 
     eye.position.set(ex, y, z(ex, y) - eyeR * 0.1);
     eye.lookAt(ex * 1.6, y * 1.2, 5);
     rig.eyes.add(eye);
+    rig.hearts.add(put(heart(eyeR * 2.5, gloss('#ff4d79')), ex, y, z(ex, y) + eyeR * 0.6));
     const arc = mesh(new THREE.TorusGeometry(eyeR * 1.05, eyeR * 0.28, 8, 18, Math.PI), skin(DARK, 0.7));
     rig.shut.add(put(arc, ex, y, z(ex, y), 0, 0, Math.PI));
     if (o.cheeks !== false) rig.head.add(put(ell(R * 0.14, 1, 0.7, 0.3, blush), s * R * 0.62, y - R * 0.22, z(R * 0.62, y - R * 0.22) * 0.97, 0, s * 0.7, 0));
@@ -178,7 +217,7 @@ function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: 
   rig.smile = put(mesh(new THREE.TorusGeometry(R * 0.15, R * 0.026, 8, 24, Math.PI), line), 0, my + R * 0.1, mz, 0, 0, Math.PI);
   rig.frown = put(mesh(new THREE.TorusGeometry(R * 0.13, R * 0.026, 8, 24, Math.PI), line), 0, my - R * 0.02, mz);
   rig.open = put(ell(R * 0.11, 1, 1.1, 0.5, new THREE.MeshStandardMaterial({ color: '#6e2634', roughness: 0.4 })), 0, my, mz);
-  rig.head.add(rig.eyes, rig.shut, rig.smile, rig.frown, rig.open);
+  rig.head.add(rig.eyes, rig.shut, rig.smile, rig.frown, rig.open, rig.hearts);
 }
 
 interface Base { headR?: number; bodyR?: number; bodyH?: number; taper?: number; bodyY?: number; headY?: number; headZ?: number; face?: Parameters<typeof face>[2]; arms?: boolean; pawColor?: string; legColor?: string; belly?: boolean; bellyScale?: [number, number, number]; footLen?: number }
@@ -187,16 +226,19 @@ interface Base { headR?: number; bodyR?: number; bodyH?: number; taper?: number;
 function base(petId: string, o: Base = {}): { rig: Rig; look: Look; bellyM: THREE.Material } {
   const look = LOOKS[petId] ?? LOOKS.baby_dragon_01!;
   const [bodyColor, bellyColor, iris] = look;
-  const headR = o.headR ?? 0.8;
+  const headR = o.headR ?? 0.84;
   const bodyR = o.bodyR ?? 0.68;
   const bodyH = o.bodyH ?? 0.78;
   const bodyY = o.bodyY ?? 0.78;
   const headY = o.headY ?? 1.6;
   const rig: Rig = {
-    root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), headY, headR, eyeY: 0, ears: [], wings: [], arms: [],
+    root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), headY, bodyY, headR, eyeY: 0, ears: [], wings: [], arms: [],
     eyes: new THREE.Group(), shut: new THREE.Group(), smile: new THREE.Group(), frown: new THREE.Group(), open: new THREE.Group(),
+    hearts: new THREE.Group(), bed: new THREE.Group(), treat: new THREE.Group(), ball: new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24)),
   };
-  rig.root.add(rig.body, rig.head);
+  rig.ball.castShadow = true;
+  rig.root.add(rig.body, rig.head, rig.bed, rig.treat, rig.ball);
+  props(rig);
   const coat = fur(bodyColor);
   const bellyM = fur(bellyColor, 0.5);
   const pawM = o.pawColor ? fur(o.pawColor) : coat;
@@ -642,7 +684,7 @@ function dress(rig: Rig, items: string[]) {
 export function pose(rig: Rig, mood: Mood, t: number) {
   const sleeping = mood === 'sleeping';
   const loved = mood === 'loved';
-  const shut = sleeping || loved;
+  const shut = sleeping;
   const lively = mood === 'playing' || loved;
 
   if (rig.egg) {
@@ -651,8 +693,17 @@ export function pose(rig: Rig, mood: Mood, t: number) {
     return;
   }
 
-  rig.eyes.visible = !shut;
+  rig.eyes.visible = !shut && !loved;
   rig.shut.visible = shut;
+  rig.hearts.visible = loved;
+  rig.hearts.scale.setScalar(1 + Math.sin(t * 8) * 0.12);
+  rig.bed.visible = sleeping;
+  rig.treat.visible = mood === 'eating';
+  rig.treat.position.y = 1.2 + Math.sin(t * 12) * 0.03;
+  rig.treat.scale.setScalar(1 - Math.abs(Math.sin(t * 3)) * 0.35);
+  rig.ball.visible = mood === 'playing';
+  rig.ball.position.y = 0.3 + Math.abs(Math.sin(t * 5)) * 0.7;
+  rig.ball.rotation.y = t * 3;
   rig.smile.visible = mood === 'happy' || mood === 'playing' || loved;
   rig.frown.visible = mood === 'sad';
   rig.open.visible = mood === 'eating' || sleeping;
@@ -669,7 +720,8 @@ export function pose(rig: Rig, mood: Mood, t: number) {
 
   rig.head.rotation.z = sleeping ? 0.18 : Math.sin(t * 0.9) * 0.06;
   rig.head.rotation.x = mood === 'sad' ? 0.22 : mood === 'eating' ? 0.08 + Math.sin(t * 12) * 0.14 : 0;
-  rig.head.position.y = rig.headY + (mood === 'sad' ? -0.06 : 0);
+  rig.head.position.y = rig.headY + (mood === 'sad' ? -0.06 : 0) + (sleeping ? 0.12 : 0);
+  rig.body.position.y = rig.bodyY + (sleeping ? 0.12 : 0);
 
   if (rig.tail) rig.tail.rotation.y = Math.sin(t * (mood === 'sad' ? 1.2 : lively ? 9 : 3)) * 0.4;
   for (const ear of rig.ears) {
@@ -693,6 +745,9 @@ export function dispose(rig: Rig) {
   rig.root.traverse((o) => {
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
-    for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) mat.dispose();
+    for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) {
+      (mat as THREE.MeshPhysicalMaterial).map?.dispose();
+      mat.dispose();
+    }
   });
 }

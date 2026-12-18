@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { buildPet, dispose, pose } from './models';
+import { prepareRenderer, setupStage } from './stage';
+
+const SIZE = 200;
+const done = new Map<string, string>();
+const jobs = new Map<string, Promise<string | null>>();
+let chain: Promise<unknown> = Promise.resolve();
+let pending = 0;
+let kit: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; cleanup: () => void } | undefined;
+
+/** One shared renderer takes every picture, so the phone never holds many WebGL canvases at once. */
+function open() {
+  if (kit) return kit;
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(2);
+  renderer.setSize(SIZE, SIZE, false);
+  prepareRenderer(renderer);
+  const scene = new THREE.Scene();
+  const cleanup = setupStage(renderer, scene);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  camera.position.set(0, 2, 7.2);
+  camera.lookAt(0, 1.5, 0);
+  kit = { renderer, scene, camera, cleanup };
+  return kit;
+}
+function close() {
+  if (!kit) return;
+  kit.cleanup();
+  kit.renderer.dispose();
+  kit = undefined;
+}
+
+function shoot(petId: string): string | null {
+  try {
+    const { renderer, scene, camera } = open();
+    const rig = buildPet(petId, 'MASTER', []);
+    scene.add(rig.root);
+    pose(rig, 'happy', 1);
+    rig.root.rotation.y = -0.4;
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    scene.remove(rig.root);
+    dispose(rig);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** A still 3D picture of a pet, taken once and kept. Null when the phone cannot draw 3D. */
+export function preview(petId: string): Promise<string | null> {
+  const known = done.get(petId);
+  if (known) return Promise.resolve(known);
+  const running = jobs.get(petId);
+  if (running) return running;
+  pending++;
+  // one at a time, with a breath in between so that the screen stays smooth
+  const job = chain.then(() => new Promise<string | null>((resolve) => setTimeout(() => {
+    const url = shoot(petId);
+    if (url) done.set(petId, url);
+    resolve(url);
+  }, 40))).finally(() => {
+    jobs.delete(petId);
+    if (--pending === 0) close();
+  });
+  chain = job.catch(() => null);
+  jobs.set(petId, job);
+  return job;
+}

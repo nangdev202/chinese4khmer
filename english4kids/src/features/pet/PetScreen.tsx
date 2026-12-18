@@ -8,6 +8,7 @@ import type { PetAction } from '../../services/game';
 import { usePetStore } from '../../store/petStore';
 import { useUserStore } from '../../store/userStore';
 import { Dragon, type Mood } from './Dragon';
+import { PetCardArt } from './PetCardArt';
 
 // three.js is large, so it loads on its own the first time Koko's home opens
 const Pet3D = lazy(() => import('./Pet3D'));
@@ -100,7 +101,7 @@ export function PetScreen() {
 
       <section className="pet-collection w-full">
         <div className="flex items-center justify-between"><h3 className="m-0">🐾 មិត្តភក្តិរបស់ខ្ញុំ</h3><small>{PETS.length} សត្វ</small></div>
-        <div className="grid three w-full">{PETS.map((p) => { const owned = p.cost === 0 || pet.ownedItems.includes(`pet:${p.id}`); const active = pet.petId === p.id; return <button key={p.id} className={`pet-card ${active ? 'chosen' : ''}`} disabled={!owned && coins < p.cost} onClick={() => run({ action: 'pet', id: p.id }, () => show('loved', '✨'), 'sparkle')}><span className="pet-card-art" style={{ background: `linear-gradient(145deg, ${p.color}, #fff)` }}><Emoji e={p.icon} /></span><b>{p.name}</b><small>{active ? '✅ កំពុងនៅជាមួយ' : owned ? 'ជ្រើសរើស' : <>{p.cost} 🪙</>}</small></button>; })}</div>
+        <div className="grid three w-full">{PETS.map((p) => { const owned = p.cost === 0 || pet.ownedItems.includes(`pet:${p.id}`); const active = pet.petId === p.id; return <button key={p.id} className={`pet-card ${active ? 'chosen' : ''}`} disabled={!owned && coins < p.cost} onClick={() => run({ action: 'pet', id: p.id }, () => show('loved', '✨'), 'sparkle')}><PetCardArt id={p.id} icon={p.icon} color={p.color} /><b>{p.name}</b><small>{active ? '✅ កំពុងនៅជាមួយ' : owned ? 'ជ្រើសរើស' : <>{p.cost} 🪙</>}</small></button>; })}</div>
       </section>
 
       <h3 className="self-start"><Emoji e="🍽️" /> ចំណី</h3>
