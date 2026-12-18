@@ -1,3 +1,11 @@
+<<<<<<< HEAD
 ntx-studio/
 school-management/
 school-mis/
+=======
+node_modules
+dist
+.env
+.DS_Store
+.vercel
+>>>>>>> origin/main
