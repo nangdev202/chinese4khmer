@@ -647,9 +647,9 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     const R = rig.headR;
     for (const s of [-1, 1]) {
       ear(rig, s, { x: 0.5, y: 0.72, w: 0.26, h: 0.62, m: dark, inner: light, tilt: 0.2 });
-      for (let i = 0; i < 3; i++) rig.head.add(put(spike(0.1, 0.3, light), s * R * 0.74, -R * (0.02 + i * 0.12), R * (0.34 - i * 0.04), 0, 0, -s * (1.1 + i * 0.25)));
+      for (let i = 0; i < 3; i++) rig.head.add(put(spike(0.12, 0.26, light), s * R * 0.8, -R * (0.12 + i * 0.12), R * (0.12 - i * 0.06), 0, -s * 0.9, -s * (1.5 + i * 0.2)));
     }
-    snout(rig, light, DARK, { r: 0.3, len: 1.5, y: -0.28, z: 0.6, nose: 0.11 });
+    snout(rig, light, DARK, { r: 0.36, len: 1.9, y: -0.3, z: 0.56, nose: 0.12 });
     rig.head.add(put(ell(R * 0.3, 1, 0.8, 0.5, dark), 0, R * 0.45, R * 0.72, -0.5));
     rig.body.add(put(ell(0.5, 1, 0.7, 0.3, dark), 0, 0.55, -0.45, -0.4));
     rig.tail = new THREE.Group();
@@ -686,11 +686,14 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     const deep = skin('#f29aab', 0.45);
     const R = rig.headR;
     for (const s of [-1, 1]) {
-      const e = ear(rig, s, { x: 0.52, y: 0.66, w: 0.28, h: 0.42, m: coat, inner: deep, tilt: 0.7, yaw: 0.5, seg: 3 });
-      e.rotation.x = 0.55;
+      // soft ears that flop forward over the sides of the head
+      const g = new THREE.Group();
+      g.add(ell(0.36, 1, 1.1, 0.26, coat), put(ell(0.24, 1, 0.9, 0.2, deep), 0, -0.02, 0.07));
+      put(g, s * R * 0.66, R * 0.78, R * 0.1, 0.55, s * 0.5, -s * 0.85);
+      rig.head.add(part(rig.ears, g, s));
       rig.head.add(put(ell(R * 0.09, 1, 1.5, 0.6, gloss('#9b4a5a')), s * R * 0.09, -R * 0.2, R * 1.065));
     }
-    const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), deep);
+const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), deep);
     disc.rotation.x = Math.PI / 2;
     disc.position.set(0, -R * 0.2, R * 0.95);
     rig.head.add(disc);
@@ -712,7 +715,7 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
       rig.head.add(part(rig.ears, g, s));
     }
     rig.head.add(put(ell(R * 0.66, 1, 0.82, 0.4, tan), 0, -R * 0.08, R * 0.68), put(ell(R * 0.3, 1.15, 0.8, 0.8, tan), 0, -R * 0.34, R * 0.8), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), -R * 0.07, -R * 0.2, R * 0.97), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), R * 0.07, -R * 0.2, R * 0.97));
-    rig.head.add(tube([[0, R * 0.9, R * 0.15], [0.02, R * 1.1, R * 0.2], [0.14, R * 1.08, R * 0.12]], 0.1, 0.04, coat));
+    rig.head.add(put(ell(R * 0.3, 1.3, 0.55, 0.6, fur('#7d5231')), 0, R * 0.9, R * 0.18, -0.4));
     rig.body.add(put(ell(0.5, 0.9, 0.85, 0.4, tan), 0, 0.05, 0.42));
     rig.tail = tube([[0, -0.3, -0.5], [0, -0.6, -1.0], [0.1, -0.35, -1.45], [0.35, 0.0, -1.35], [0.4, 0.3, -1.1]], 0.09, 0.07, coat, 40);
     rig.body.add(rig.tail);
