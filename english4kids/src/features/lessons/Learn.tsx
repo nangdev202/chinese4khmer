@@ -74,7 +74,7 @@ export function Learn() {
 
   return (
     <div className="page" key={`${tab}-${unit?.id ?? ''}`}>
-      {tab !== 'learn' && <button className="round ml-4" onClick={() => setTab('learn')} aria-label="ត្រឡប់ក្រោយ">⬅️</button>}
+      {tab !== 'learn' && <button className="round arrow-btn ml-4" onClick={() => setTab('learn')} aria-label="ត្រឡប់ក្រោយ">←</button>}
 
       {tab === 'learn' && !unit && (
         <main>
@@ -121,14 +121,13 @@ export function Learn() {
               );
             })}
           </div>
-          <p className="hint"><a className="credits" href="./credits.html">រូបថត៖ Wikimedia Commons</a></p>
         </main>
       )}
 
       {tab === 'learn' && unit && (
         <main>
           <div className="banner" style={tint(unit.color)}>
-            <button className="round" onClick={() => setUnit(null)} aria-label="ត្រឡប់ក្រោយ">⬅️</button>
+            <button className="round arrow-btn" onClick={() => setUnit(null)} aria-label="ត្រឡប់ក្រោយ">←</button>
             <Emoji e={unit.icon} />
             <h1>{unit.name}<small>{unit.km}</small></h1>
           </div>

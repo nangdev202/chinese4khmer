@@ -67,7 +67,9 @@ export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
     const extra = Array.from({ length: Math.max(0, 100 - available.length) }, (_, index) => {
       const number = available.length + index + 1;
       const kind = extraKinds[index % extraKinds.length];
-      return make(`extra-${number}`, kind, `${extraTitles[kind]} · ${unit.km} ${number}`, unit.icon);
+      const round = Math.floor(index / extraKinds.length) + 1;
+      const words = Array.from({ length: Math.min(unit.words.length, 6) }, (_, offset) => unit.words[(index + offset) % unit.words.length]);
+      return make(`extra-${number}`, kind, `វគ្គ ${round} · ${extraTitles[kind]} · ${unit.km} ${number}`, unit.icon, words);
     });
     return [...available, ...extra];
   }

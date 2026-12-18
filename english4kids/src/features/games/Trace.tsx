@@ -86,9 +86,9 @@ export function Trace({ set, onExit }: { set: keyof typeof SETS; onExit: () => v
         </div>
         <p className="hint">{done ? <><Emoji e="🌟" /> ពូកែណាស់!</> : 'ប្រើម្រាមដៃគូសពីលើអក្សរ'}</p>
         <div className="flex w-full justify-center gap-3">
-          <button className="round" onClick={() => go(-1)} aria-label="អក្សរមុន">⬅️</button>
+          <button className="round arrow-btn" onClick={() => go(-1)} aria-label="អក្សរមុន">←</button>
           <button className="pill" onClick={clear}>លុប</button>
-          <button className="round" onClick={() => go(1)} aria-label="អក្សរបន្ទាប់">➡️</button>
+          <button className="round arrow-btn" onClick={() => go(1)} aria-label="អក្សរបន្ទាប់">→</button>
         </div>
       </main>
     </div>

@@ -24,7 +24,7 @@ export function KhmerLetters({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="page">
-      <button className="round" onClick={onBack} aria-label="ត្រឡប់ក្រោយ">⬅️</button>
+      <button className="round arrow-btn" onClick={onBack} aria-label="ត្រឡប់ក្រោយ">←</button>
       <h2>ព្យញ្ជនៈខ្មែរ ៣៣ តួ</h2>
       <button className="btn" onClick={() => { if (playing) return stop(); setPlaying(true); playFrom(0); }}>
         {playing ? '⏹ ឈប់' : '▶ ស្ដាប់តាមលំដាប់'}
