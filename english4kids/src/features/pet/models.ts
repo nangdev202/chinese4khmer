@@ -30,6 +30,10 @@ export interface Rig {
   ball: THREE.Mesh;
   /** a downloaded model standing in for the built-in one */
   external?: THREE.Object3D;
+  /** the angle a pet rests at: four-legged pets stand turned a little, so that you see their side */
+  yaw0?: number;
+  /** height of the cookie at the mouth */
+  treatY?: number;
 }
 
 /* ---------- materials ---------- */
@@ -187,13 +191,14 @@ const LOOKS: Record<string, Look> = {
   grey_wolf_01: ['#8a94a3', '#e8ecf1', '#d9a21b'], spot_cow_01: ['#f6f6f6', '#ffffff', '#3a2a1f'], pink_pig_01: ['#f6b5c0', '#fbd5db', '#2a2018'],
   cheeky_monkey_01: ['#9a6b43', '#f0d3ae', '#2a2018'], sleepy_koala_01: ['#aab1b9', '#eef1f4', '#2a2018'], lion_cub_01: ['#e8b04a', '#f7dfa8', '#5a3a1a'],
   tiger_cub_01: ['#f0932b', '#fff1dc', '#6fae3a'], tall_giraffe_01: ['#f0c75a', '#fbeab4', '#3a2a1f'], striped_zebra_01: ['#f4f4f4', '#ffffff', '#2a2018'],
+  brown_bear_01: ['#8b5a3c', '#d9b38c', '#2a2018'], forest_deer_01: ['#c48a52', '#fff1dc', '#3a2a1f'], wild_horse_01: ['#7a4a2b', '#d9b38c', '#2a2018'],
   star_unicorn_01: ['#f7edff', '#ffffff', '#8a5fd0'], bobo_elephant: ['#9ccaf0', '#e3f2fc', '#2f4858'],
 };
 const DARK = '#25282f';
 const PINK = '#f29c94';
 
 /** Eyes, cheeks and the mouths for each mood, on the front of a round head. */
-function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: number; cheeks?: boolean; eye?: number } = {}) {
+function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: number; cheeks?: boolean; eye?: number; slit?: boolean } = {}) {
   const R = rig.headR;
   const spread = (o.spread ?? 0.36) * R;
   const y = (o.y ?? 0.08) * R;
@@ -208,7 +213,7 @@ function face(rig: Rig, iris: string, o: { spread?: number; y?: number; mouth?: 
     const eye = new THREE.Group();
     eye.add(ell(eyeR, 1, 1.15, 0.7, ink));
     eye.add(put(ell(eyeR * 0.78, 1, 1.05, 0.4, irisM), 0, -eyeR * 0.05, eyeR * 0.42));
-    eye.add(put(ell(eyeR * 0.46, 1, 1.1, 0.4, ink), 0, -eyeR * 0.05, eyeR * 0.6));
+    eye.add(put(ell(eyeR * 0.46, o.slit ? 0.38 : 1, o.slit ? 1.7 : 1.1, 0.4, ink), 0, -eyeR * 0.05, eyeR * 0.6));
     eye.add(put(ell(eyeR * 0.3, 1, 1, 0.5, white), eyeR * 0.3, eyeR * 0.38, eyeR * 0.72), put(ell(eyeR * 0.14, 1, 1, 0.5, white), -eyeR * 0.3, -eyeR * 0.35, eyeR * 0.7));
     const ex = s * spread;
     eye.position.set(ex, y, z(ex, y) - eyeR * 0.1);
@@ -844,6 +849,61 @@ const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), 
     rig.body.add(rig.tail);
     return rig;
   },
+  brown_bear_01() {
+    const { rig, look } = base('brown_bear_01', { headR: 0.88, bodyR: 0.72, face: { mouth: -0.44, y: 0.08, spread: 0.36 }, pawColor: '#6b4329' });
+    const coat = fur(look[0]);
+    const tan = fur(look[1], 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.3, 1, 1, 0.5, coat), put(ell(0.18, 1, 1, 0.4, tan), 0, 0, 0.08));
+      put(g, s * R * 0.66, R * 0.68, -R * 0.04);
+      rig.head.add(part(rig.ears, g, s));
+    }
+    snout(rig, tan, '#1c1814', { r: 0.34, len: 1.15, y: -0.27, z: 0.6, nose: 0.12 });
+    rig.body.add(put(ell(0.55, 1, 0.9, 0.4, fur('#a87a52', 0.6)), 0, 0.1, 0.4));
+    rig.tail = ell(0.15, 1, 1, 1, coat);
+    rig.tail.position.set(0, -0.3, -0.68);
+    rig.body.add(rig.tail);
+    return rig;
+  },
+  forest_deer_01() {
+    const { rig, look } = base('forest_deer_01', { headR: 0.78, headY: 1.7, face: { mouth: -0.46, y: 0.08, spread: 0.34 }, pawColor: '#6b4329' });
+    const coat = fur(look[0]);
+    const cream = fur(look[1], 0.5);
+    const horn = skin('#6b4a30', 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const e = ear(rig, s, { x: 0.74, y: 0.5, w: 0.26, h: 0.5, m: coat, inner: cream, tilt: 1.15, yaw: 0.2 });
+      void e;
+      rig.head.add(tube([[s * R * 0.3, R * 0.88, 0], [s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.7, R * 1.62, -R * 0.06]], 0.06, 0.04, horn, 12));
+      rig.head.add(tube([[s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.22, R * 1.5, -R * 0.02]], 0.045, 0.03, horn, 10));
+      rig.head.add(tube([[s * R * 0.58, R * 1.5, -R * 0.06], [s * R * 0.9, R * 1.52, -R * 0.06]], 0.04, 0.025, horn, 10));
+    }
+    for (const [x, y, z] of [[0.4, 0.4, 0.5], [-0.35, 0.1, 0.55], [0.3, -0.15, 0.58], [-0.5, 0.5, 0.35], [0.1, 0.65, 0.3]] as const) band(rig.body, cream, [x, y, z], 0.68, 0.1, 0.06);
+    snout(rig, cream, '#2a1c14', { r: 0.28, len: 1.4, y: -0.3, z: 0.6, nose: 0.1 });
+    rig.tail = ell(0.14, 1, 1.2, 0.8, cream);
+    rig.tail.position.set(0, -0.2, -0.68);
+    rig.body.add(rig.tail);
+    return rig;
+  },
+  wild_horse_01() {
+    const { rig, look } = base('wild_horse_01', { headR: 0.8, headY: 1.75, face: { mouth: -0.48, y: 0.12, spread: 0.36 }, pawColor: '#2a1c14', legColor: '#6a3f24' });
+    const coat = fur(look[0]);
+    const mane = fur('#2a1c14', 0.9);
+    const blaze = fur('#fff1dc', 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      ear(rig, s, { x: 0.46, y: 0.8, w: 0.2, h: 0.5, m: coat, inner: mane, tilt: 0.14 });
+      rig.head.add(put(ell(R * 0.05, 1, 1.4, 0.6, gloss(DARK)), s * R * 0.1, -R * 0.4, R * 1.0));
+    }
+    rig.head.add(put(ell(R * 0.36, 0.95, 1.3, 1.05, fur('#a8744c', 0.5)), 0, -R * 0.3, R * 0.66), put(ell(R * 0.09, 0.7, 1.6, 0.3, blaze), 0, R * 0.2, R * 0.93, 0.15));
+    for (let i = 0; i < 6; i++) rig.head.add(put(ell(0.2, 0.9, 1.1, 0.7, mane), 0, R * (0.82 - i * 0.2), -R * (0.15 + i * 0.1), -0.3 - i * 0.15));
+    for (let i = 0; i < 3; i++) rig.head.add(put(ell(0.17, 1, 1.4, 0.6, mane), 0, R * 0.86, R * 0.4 - i * 0.02, 0.4));
+    rig.tail = tube([[0, -0.2, -0.6], [0, -0.55, -0.85], [0, -1.0, -0.85]], 0.12, 0.2, mane, 16);
+    rig.body.add(rig.tail);
+    return rig;
+  },
 };
 
 /** A pet in its stage of life: an egg, then a smaller baby, up to the grown-up. */
@@ -931,7 +991,7 @@ export function pose(rig: Rig, mood: PoseMood, t: number) {
   rig.hearts.scale.setScalar(1 + Math.sin(t * 8) * 0.12);
   rig.bed.visible = sleeping;
   rig.treat.visible = mood === 'eating';
-  rig.treat.position.y = 1.2 + Math.sin(t * 12) * 0.03;
+  rig.treat.position.y = (rig.treatY ?? 1.2) + Math.sin(t * 12) * 0.03;
   rig.treat.scale.setScalar(1 - Math.abs(Math.sin(t * 3)) * 0.35);
   rig.ball.visible = mood === 'playing';
   rig.ball.position.y = 0.3 + Math.abs(Math.sin(t * 5)) * 0.7;
