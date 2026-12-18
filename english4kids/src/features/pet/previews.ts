@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildPet, dispose, pose } from './models';
+import { buildPet, dispose, pose, type PoseMood } from './models';
 import { prepareRenderer, setupStage } from './stage';
 
 const SIZE = 200;
@@ -31,13 +31,13 @@ function close() {
   kit = undefined;
 }
 
-function shoot(petId: string): string | null {
+function shoot(petId: string, mood: PoseMood): string | null {
   try {
     const { renderer, scene, camera } = open();
     const rig = buildPet(petId, 'MASTER', []);
     scene.add(rig.root);
-    pose(rig, 'happy', 1);
-    rig.root.rotation.y = -0.4;
+    pose(rig, mood, mood === 'cheer' ? 0.6 : 1);
+    rig.root.rotation.y = petId === 'bobo_elephant' ? -0.25 : -0.4;
     renderer.render(scene, camera);
     const url = renderer.domElement.toDataURL('image/png');
     scene.remove(rig.root);
@@ -49,22 +49,23 @@ function shoot(petId: string): string | null {
 }
 
 /** A still 3D picture of a pet, taken once and kept. Null when the phone cannot draw 3D. */
-export function preview(petId: string): Promise<string | null> {
-  const known = done.get(petId);
+export function preview(petId: string, mood: PoseMood = 'happy'): Promise<string | null> {
+  const key = `${petId}:${mood}`;
+  const known = done.get(key);
   if (known) return Promise.resolve(known);
-  const running = jobs.get(petId);
+  const running = jobs.get(key);
   if (running) return running;
   pending++;
   // one at a time, with a breath in between so that the screen stays smooth
   const job = chain.then(() => new Promise<string | null>((resolve) => setTimeout(() => {
-    const url = shoot(petId);
-    if (url) done.set(petId, url);
+    const url = shoot(petId, mood);
+    if (url) done.set(key, url);
     resolve(url);
   }, 40))).finally(() => {
-    jobs.delete(petId);
+    jobs.delete(key);
     if (--pending === 0) close();
   });
   chain = job.catch(() => null);
-  jobs.set(petId, job);
+  jobs.set(key, job);
   return job;
 }

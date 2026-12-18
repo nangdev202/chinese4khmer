@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Stage } from '../../../shared/model';
-import { Dragon, type Mood } from './Dragon';
-import { buildPet, dispose, pose } from './models';
+import { Dragon } from './Dragon';
+import { buildPet, dispose, pose, type PoseMood } from './models';
 import { prepareRenderer, setupStage } from './stage';
 
 const SIZE = 280;
@@ -12,7 +12,7 @@ const TURN = Math.PI * 2;
  * A pet in 3D. Drag sideways to turn it around (it keeps spinning a little, then settles facing front),
  * scroll or pinch-zoom on a computer to come closer. Falls back to the flat drawing without WebGL.
  */
-export default function Pet3D({ petId, stage, items, mood }: { petId?: string; stage: Stage; items: string[]; mood: Mood }) {
+export default function Pet3D({ petId, stage, items, mood, size = SIZE }: { petId?: string; stage: Stage; items: string[]; mood: PoseMood; size?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
@@ -32,7 +32,7 @@ export default function Pet3D({ petId, stage, items, mood }: { petId?: string; s
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(SIZE, SIZE);
+    renderer.setSize(size, size);
     prepareRenderer(renderer);
     const canvas = renderer.domElement;
     canvas.style.touchAction = 'pan-y';
@@ -130,12 +130,12 @@ export default function Pet3D({ petId, stage, items, mood }: { petId?: string; s
       renderer.dispose();
       canvas.remove();
     };
-  }, [petId, stage, itemKey]);
+  }, [petId, stage, itemKey, size]);
 
-  if (failed) return <Dragon petId={petId} stage={stage} items={items} mood={mood} />;
+  if (failed) return <Dragon petId={petId} stage={stage} items={items} mood={mood === 'cheer' ? 'happy' : mood} />;
   return (
     // a drag that turned the pet must not also count as a tap on the button around it
-    <div ref={box} className="pet3d" style={{ width: SIZE, height: SIZE }} role="img" aria-label="pet" onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }}>
+    <div ref={box} className="pet3d" style={{ width: size, height: size }} role="img" aria-label="pet" onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }}>
       {hint && <span className="pet3d-hint" aria-hidden>↔ ទាញដើម្បីបង្វិល</span>}
     </div>
   );

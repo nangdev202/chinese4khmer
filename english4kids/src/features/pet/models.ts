@@ -173,13 +173,16 @@ function props(rig: Rig) {
 
 /* ---------- looks ---------- */
 
+/** The pet moods, plus the cheering that Bobo does on the finish screen. */
+export type PoseMood = Mood | 'cheer';
+
 type Look = [body: string, belly: string, iris: string];
 const LOOKS: Record<string, Look> = {
   baby_dragon_01: ['#5fbf84', '#f6e3a1', '#e8a23a'], forest_fox_01: ['#e5772f', '#fbe9d0', '#c9852a'], moon_cat_01: ['#8f86c9', '#e2dcff', '#5fcf8f'],
   happy_dog_01: ['#c4894f', '#f0d3a8', '#6b4326'], sky_bunny_01: ['#efbfd0', '#fff2f6', '#7a4a3a'], pocket_hamster_01: ['#e4a977', '#ffe9cf', '#2a2018'],
   ocean_otter_01: ['#8f6a4c', '#e5c49f', '#3a2a1f'], tiny_turtle_01: ['#86c970', '#f1ebb0', '#3a5a2a'], sun_parrot_01: ['#f2c63f', '#fff0a8', '#2a2018'],
   snow_penguin_01: ['#3f5d82', '#fafcff', '#3a2a1f'], tiny_panda_01: ['#f5f5f2', '#ffffff', '#3a2a1f'], garden_hedgehog_01: ['#8e6648', '#ecd0a6', '#2a2018'],
-  star_unicorn_01: ['#f7edff', '#ffffff', '#8a5fd0'],
+  star_unicorn_01: ['#f7edff', '#ffffff', '#8a5fd0'], bobo_elephant: ['#9ccaf0', '#e3f2fc', '#2f4858'],
 };
 const DARK = '#25282f';
 const PINK = '#f29c94';
@@ -304,6 +307,25 @@ const snout = (rig: Rig, m: THREE.Material, noseColor: string, o: { r?: number; 
 const headMesh = (rig: Rig) => rig.head.children[0] as THREE.Mesh;
 
 const SPECIES: Record<string, (stage: Stage) => Rig> = {
+  /** Bobo, the baby elephant who guides the lessons (not one of the pets). */
+  bobo_elephant() {
+    const { rig, look } = base('bobo_elephant', { headR: 0.9, bodyR: 0.66, face: { mouth: -0.55, spread: 0.36, y: 0.14, eye: 0.16 } });
+    const coat = fur(look[0], 0.3);
+    const inner = skin('#f7b9c8', 0.7);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.66, 1, 1.12, 0.2, coat), put(ell(0.44, 1, 0.95, 0.18, inner), 0, -0.02, 0.1));
+      put(g, s * R * 0.92, R * 0.08, -R * 0.08, 0, s * 0.55, -s * 0.12);
+      rig.head.add(part(rig.ears, g, s));
+    }
+    rig.head.add(tube([[0, -R * 0.02, R * 0.9], [0, -R * 0.5, R * 1.1], [0, -R * 1.0, R * 1.02], [0, -R * 1.22, R * 0.8], [0, -R * 1.1, R * 0.62]], 0.24, 0.13, coat));
+    rig.head.add(tube([[-0.06, R * 0.96, 0.05], [0.08, R * 1.18, 0.1], [0.22, R * 1.12, 0.05]], 0.13, 0.06, coat));
+    rig.tail = tube([[0, -0.2, -0.6], [0, -0.45, -0.8], [0, -0.75, -0.8]], 0.06, 0.04, coat, 10);
+    rig.tail.add(put(ell(0.07, 1, 1.5, 1, fur('#6f9dc4')), 0, -0.82, -0.8));
+    rig.body.add(rig.tail);
+    return rig;
+  },
   baby_dragon_01(stage) {
     const { rig, look, bellyM } = base('baby_dragon_01', { face: { mouth: -0.34 } });
     const scale = skin(look[0], 0.4);
@@ -681,11 +703,12 @@ function dress(rig: Rig, items: string[]) {
 }
 
 /** Moves the pet for the given mood. `t` is seconds since it appeared. Turning is done by the caller. */
-export function pose(rig: Rig, mood: Mood, t: number) {
+export function pose(rig: Rig, mood: PoseMood, t: number) {
   const sleeping = mood === 'sleeping';
   const loved = mood === 'loved';
   const shut = sleeping;
-  const lively = mood === 'playing' || loved;
+  const cheer = mood === 'cheer';
+  const lively = mood === 'playing' || loved || cheer;
 
   if (rig.egg) {
     rig.egg.rotation.z = Math.sin(t * 3) * 0.06;
@@ -704,14 +727,14 @@ export function pose(rig: Rig, mood: Mood, t: number) {
   rig.ball.visible = mood === 'playing';
   rig.ball.position.y = 0.3 + Math.abs(Math.sin(t * 5)) * 0.7;
   rig.ball.rotation.y = t * 3;
-  rig.smile.visible = mood === 'happy' || mood === 'playing' || loved;
+  rig.smile.visible = mood === 'happy' || mood === 'playing' || loved || cheer;
   rig.frown.visible = mood === 'sad';
   rig.open.visible = mood === 'eating' || sleeping;
   if (rig.tongue) rig.tongue.visible = rig.smile.visible;
   rig.eyes.scale.y = t % 4.2 > 4.08 ? 0.1 : 1;
   rig.open.scale.set(1, sleeping ? 0.35 : 0.8 + Math.abs(Math.sin(t * 12)) * 0.5, 0.5);
 
-  const jump = mood === 'playing' ? Math.abs(Math.sin(t * 6)) * 0.55 : 0;
+  const jump = mood === 'playing' ? Math.abs(Math.sin(t * 6)) * 0.55 : cheer ? Math.abs(Math.sin(t * 5)) * 0.32 : 0;
   rig.root.position.y = (sleeping ? 0 : Math.sin(t * 2.2) * 0.04) + jump;
   rig.root.rotation.z = loved ? Math.sin(t * 14) * 0.09 : 0;
 
@@ -726,7 +749,7 @@ export function pose(rig: Rig, mood: Mood, t: number) {
   if (rig.tail) rig.tail.rotation.y = Math.sin(t * (mood === 'sad' ? 1.2 : lively ? 9 : 3)) * 0.4;
   for (const ear of rig.ears) {
     const { rz, side } = ear.userData as { rz: number; side: number };
-    ear.rotation.z = rz + Math.sin(t * 3 + side) * 0.05 + (mood === 'sad' ? side * 0.3 : 0);
+    ear.rotation.z = rz + Math.sin(t * (lively ? 9 : 3) + side) * (lively ? 0.14 : 0.05) + (mood === 'sad' ? side * 0.3 : 0);
   }
   for (const wing of rig.wings) {
     const { rz, side } = wing.userData as { rz: number; side: number };
@@ -734,7 +757,7 @@ export function pose(rig: Rig, mood: Mood, t: number) {
   }
   for (const arm of rig.arms) {
     const { rx, rz, side } = arm.userData as { rx: number; rz: number; side: number };
-    const raise = mood === 'eating' ? -1.2 + Math.sin(t * 12) * 0.08 : loved ? -0.9 + Math.sin(t * 10 + side) * 0.25 : mood === 'playing' ? Math.sin(t * 10 + side * 2) * 0.8 : sleeping ? 0 : Math.sin(t * 2 + side) * 0.07;
+    const raise = cheer ? -2.5 + Math.sin(t * 9 + side) * 0.25 : mood === 'eating' ? -1.2 + Math.sin(t * 12) * 0.08 : loved ? -0.9 + Math.sin(t * 10 + side) * 0.25 : mood === 'playing' ? Math.sin(t * 10 + side * 2) * 0.8 : sleeping ? 0 : Math.sin(t * 2 + side) * 0.07;
     arm.rotation.x = rx + raise;
     arm.rotation.z = rz + (mood === 'playing' ? side * 0.4 : 0);
   }

@@ -1,10 +1,13 @@
 import { motion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Bobo } from '../../screens/art';
 import { Confetti } from './Confetti';
 import { Emoji } from './Emoji';
 import { MainAction } from './MainAction';
 import { Stats } from './Stats';
+
+// a live 3D Bobo that can be turned around, loaded only when a lesson ends
+const Pet3D = lazy(() => import('../../features/pet/Pet3D'));
 
 interface Props { stars: number; onExit: () => void; children?: ReactNode; accuracy?: number; seconds?: number }
 
@@ -13,7 +16,7 @@ export function Done({ stars, onExit, children, accuracy, seconds }: Props) {
     <div className="center">
       <Confetti />
       <div className="rays" aria-hidden />
-      <div className="bounce"><Bobo size={150} mood="cheer" /></div>
+      <div className="cheer-stage"><Suspense fallback={<Bobo size={150} mood="cheer" />}><Pet3D petId="bobo_elephant" stage="MASTER" items={[]} mood="cheer" size={210} /></Suspense></div>
       <div className="star-row" aria-label={`${stars} / 3 ⭐`}>
         {[1, 2, 3].map((n) => (
           <motion.span key={n} className={n <= stars ? '' : 'off'} initial={{ scale: 0 }} animate={{ scale: n === 2 ? 1.25 : 1 }} transition={{ delay: n * 0.2, type: 'spring' }}>

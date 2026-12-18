@@ -1,4 +1,5 @@
 import photos from '../data/photos.json';
+import { useEffect, useState } from 'react';
 import { Emoji } from '../components/ui/Emoji';
 import { Icon } from '../components/ui/Zoom';
 import { useZoom } from '../store/zoomStore';
@@ -24,8 +25,43 @@ export function Pic({ pic, big, word, lazy, zoom }: { pic: string; big?: boolean
   return pic.startsWith('#') ? <i className={`swatch ${size}`} style={{ background: pic }} /> : <Emoji e={pic} className={`emoji ${size}`} />;
 }
 
-/** Bobo the baby elephant — original artwork for this app. */
-export function Bobo({ size = 96, mood = 'idle' }: { size?: number; mood?: 'idle' | 'cheer' | 'sad' }) {
+/** Bobo the baby elephant — original artwork for this app, in 3D once it is ready. */
+type BoboMood = 'idle' | 'cheer' | 'sad';
+const STORE = 'english4kids_bobo3d_v1_';
+const seen = new Map<string, string>();
+const read = (mood: BoboMood) => {
+  if (seen.has(mood)) return seen.get(mood)!;
+  try {
+    const saved = localStorage.getItem(STORE + mood);
+    if (saved) seen.set(mood, saved);
+    return saved;
+  } catch { return null; }
+};
+
+export function Bobo({ size = 96, mood = 'idle' }: { size?: number; mood?: BoboMood }) {
+  const [src, setSrc] = useState<string | null>(() => read(mood));
+  useEffect(() => {
+    const kept = read(mood);
+    if (kept) return setSrc(kept);
+    setSrc(null);
+    let alive = true;
+    // wait until the screen is up, then draw Bobo once and keep the picture on the device
+    const timer = setTimeout(() => {
+      import('../features/pet/previews').then((m) => m.preview('bobo_elephant', mood === 'idle' ? 'happy' : mood)).then((url) => {
+        if (!url) return;
+        seen.set(mood, url);
+        try { localStorage.setItem(STORE + mood, url); } catch { /* storage full or blocked */ }
+        if (alive) setSrc(url);
+      }, () => {});
+    }, 600);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [mood]);
+  if (!src) return <BoboFlat size={size} mood={mood} />;
+  return <img className={`bobo bobo3d ${mood}`} src={src} width={size} height={size} alt="Bobo" draggable={false} />;
+}
+
+/** The flat drawing of Bobo: shown while the 3D one is made, and when the phone cannot draw 3D. */
+function BoboFlat({ size = 96, mood = 'idle' }: { size?: number; mood?: 'idle' | 'cheer' | 'sad' }) {
   return (
     <svg className={`bobo ${mood}`} width={size} height={size} viewBox="0 0 120 120" role="img" aria-label="Bobo">
       <g className="ear left">
