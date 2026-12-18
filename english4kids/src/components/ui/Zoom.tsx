@@ -21,9 +21,9 @@ export function ZoomView() {
   }, [photo, close]);
   if (!photo) return null;
   return (
-    <div className="zoom-view" role="dialog" aria-label={photo.word} onClick={close}>
+    <div className="zoom-view" role="dialog" aria-label={photo.word || 'photo'} onClick={close}>
       <img src={photo.src} alt={photo.word} draggable={false} />
-      <b>{photo.word}</b>
+      {photo.word && <b>{photo.word}</b>}
       <span className="zoom-close" aria-hidden>✕</span>
     </div>
   );

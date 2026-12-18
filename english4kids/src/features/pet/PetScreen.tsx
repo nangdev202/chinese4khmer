@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FOODS, ITEMS, PETS, PLAY_ENERGY, SCENES } from '../../../shared/game';
 import { Emoji, RichText } from '../../components/ui/Emoji';
 import { chime } from '../../lib/sound';
@@ -8,6 +8,9 @@ import type { PetAction } from '../../services/game';
 import { usePetStore } from '../../store/petStore';
 import { useUserStore } from '../../store/userStore';
 import { Dragon, type Mood } from './Dragon';
+
+// three.js is large, so it loads on its own the first time Koko's home opens
+const Pet3D = lazy(() => import('./Pet3D'));
 
 const STAGES = { EGG: 'ពង', BABY: 'កូនតូច', TEEN: 'វ័យជំទង់', MASTER: 'មេនាគ' };
 const SAYS: Record<Mood, string> = {
@@ -72,7 +75,7 @@ export function PetScreen() {
         <span className="scenery two" aria-hidden><Emoji e={{ beach: '🌴', night: '⭐', space: '🚀' }[pet.scene!] ?? '🦋'} /></span>
         <motion.div key={pet.scene} className="bubble-say" initial={{ scale: 0.6 }} animate={{ scale: 1 }}><RichText text={SAYS[mood]} /></motion.div>
         <button className="pet-touch" aria-label={`អង្អែល ${pet.name}`} onClick={() => { chime(petSound); impact(); show('loved', '💖'); }}>
-          <Dragon petId={pet.petId} stage={pet.stage} items={pet.equippedItems} mood={mood} />
+          <Suspense fallback={<Dragon petId={pet.petId} stage={pet.stage} items={pet.equippedItems} mood={mood} />}><Pet3D petId={pet.petId} stage={pet.stage} items={pet.equippedItems} mood={mood} /></Suspense>
         </button>
         <AnimatePresence>
           {doing?.mood === 'eating' && (

@@ -652,3 +652,9 @@ img.emoji.big:not(.photo) { width: 10.5rem; height: 10.5rem; }
 ul.words span.zoomable { flex: none; text-align: left; opacity: 1; }
 ul.words span.zoom-btn { flex: none; opacity: 1; }
 }
+.balloon .zoomable { border-radius: 50%; }
+.balloon .zoom-btn.small { right: 4px; bottom: 4px; }
+.pet3d { position: relative; margin: -10px 0; }
+.pet3d canvas { display: block; width: 100% !important; height: 100% !important; touch-action: manipulation; }
+.pet3d-hint { position: absolute; left: 50%; bottom: 6px; z-index: 1; transform: translateX(-50%); white-space: nowrap; pointer-events: none; font-size: .8rem; font-weight: 700; color: #2f4858; background: rgb(255 255 255 / .85); border-radius: 999px; padding: 2px 12px; box-shadow: 0 2px 6px rgb(0 0 0 / .15); animation: pop-in .4s ease, hint-fade .6s ease 6.4s forwards; }
+@keyframes hint-fade { to { opacity: 0; } }

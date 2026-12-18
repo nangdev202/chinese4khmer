@@ -92,7 +92,7 @@ export function Balloons({ onExit }: { onExit: () => void }) {
                 transition={burst ? { duration: 0.3 } : { y: { repeat: Infinity, duration: 2.2 + i * 0.35, ease: 'easeInOut' }, opacity: { duration: 0.3 } }}
                 onClick={() => pop(o)}
               >
-                <Pic pic={o.pic} word={o.en} lazy={false} />
+                <Pic pic={o.pic} word={o.en} lazy={false} zoom="quiz" />
               </motion.button>
             );
           })}

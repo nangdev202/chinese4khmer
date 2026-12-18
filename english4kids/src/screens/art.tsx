@@ -6,7 +6,7 @@ import { useZoom } from '../store/zoomStore';
 const PHOTOS: Record<string, { file: string }> = photos;
 
 /** A word's picture: a 3D emoji, or a colour swatch. */
-export function Pic({ pic, big, word, lazy, zoom }: { pic: string; big?: boolean; word?: string; lazy?: boolean; zoom?: boolean }) {
+export function Pic({ pic, big, word, lazy, zoom }: { pic: string; big?: boolean; word?: string; lazy?: boolean; zoom?: boolean | 'quiz' }) {
   const size = big ? 'big' : '';
   const photo = word ? PHOTOS[word] : undefined;
   if (photo) {
@@ -17,7 +17,7 @@ export function Pic({ pic, big, word, lazy, zoom }: { pic: string; big?: boolean
     return (
       <span className="zoomable">
         {img}
-        <span className={`zoom-btn ${big ? '' : 'small'}`} role="button" tabIndex={0} aria-label="ពង្រីករូប" onClick={(e) => { e.stopPropagation(); useZoom.getState().open(src, word!); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); useZoom.getState().open(src, word!); } }}><Icon /></span>
+        <span className={`zoom-btn ${big ? '' : 'small'}`} role="button" tabIndex={0} aria-label="ពង្រីករូប" onClick={(e) => { e.stopPropagation(); useZoom.getState().open(src, zoom === 'quiz' ? '' : word!); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); useZoom.getState().open(src, zoom === 'quiz' ? '' : word!); } }}><Icon /></span>
       </span>
     );
   }
