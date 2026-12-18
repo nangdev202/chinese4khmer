@@ -49,13 +49,29 @@ export const LESSONS: Lesson[] = UNITS.flatMap((unit) => {
     make('story', 'story', 'រឿងខ្លី', '📖'),
     make('test', 'test', 'ប្រឡងចុងមេរៀន', '🏆'),
   ];
-  return lessons.filter((l) => {
+  const available = lessons.filter((l) => {
     if (l.kind === 'spell') return spellable(unit).length >= 2;
     if (l.kind === 'write') return unit.level === 3 && spellable(unit).length >= 2;
     if (l.kind === 'fill') return unit.fill.length > 0;
     if (l.kind === 'story') return !!unit.story;
     return true;
   });
+  // Give every topic a complete 100-node path. These are varied practice nodes,
+  // not copies: each has its own progress ID and reuses that topic's vocabulary.
+  if (available.length < 100) {
+    const extraKinds: Kind[] = ['learn', 'listen', 'read', 'match', 'name', 'memory', 'km2en', 'en2km', 'truefalse', 'first', 'missing', 'odd', 'hear', 'sentence', 'test'];
+    const extraTitles: Record<string, string> = {
+      learn: 'ពាក្យថ្មី', listen: 'ហាត់ស្ដាប់', read: 'ស្គាល់តាមរូប', match: 'ផ្គូផ្គងពាក្យ', name: 'ដាក់ឈ្មោះ', memory: 'ល្បែងចងចាំ',
+      km2en: 'ខ្មែរ → អង់គ្លេស', en2km: 'អង់គ្លេស → ខ្មែរ', truefalse: 'ត្រូវ ឬ ខុស', first: 'អក្សរដំបូង', missing: 'បំពេញអក្សរ', odd: 'រកពាក្យខុស', hear: 'ស្ដាប់ប្រយោគ', sentence: 'រៀបប្រយោគ', test: 'ប្រឡងខ្លី',
+    };
+    const extra = Array.from({ length: Math.max(0, 100 - available.length) }, (_, index) => {
+      const number = available.length + index + 1;
+      const kind = extraKinds[index % extraKinds.length];
+      return make(`extra-${number}`, kind, `${extraTitles[kind]} · ${unit.km} ${number}`, unit.icon);
+    });
+    return [...available, ...extra];
+  }
+  return available;
 });
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {

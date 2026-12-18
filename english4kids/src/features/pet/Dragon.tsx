@@ -3,7 +3,9 @@ import type { Stage } from '../../../shared/model';
 export type Mood = 'happy' | 'sad' | 'eating' | 'playing' | 'sleeping' | 'loved';
 
 /** Koko the baby dragon — original artwork for this app. The movements are in styles.css. */
-export function Dragon({ stage, items, mood }: { stage: Stage; items: string[]; mood: Mood }) {
+export function Dragon({ petId = 'baby_dragon_01', stage, items, mood }: { petId?: string; stage: Stage; items: string[]; mood: Mood }) {
+  const colors: Record<string, [string, string]> = { forest_fox_01: ['#e9874d', '#f6c28b'], moon_cat_01: ['#9b8bd4', '#ddd4ff'], happy_dog_01: ['#c98b5b', '#f2d0a7'], sky_bunny_01: ['#f2b7ce', '#fff0f6'], pocket_hamster_01: ['#e6ad7b', '#ffe0b2'], ocean_otter_01: ['#9b7355', '#e8c49e'], tiny_turtle_01: ['#70b978', '#d6ed9b'], sun_parrot_01: ['#f3c94f', '#ef6b5b'], snow_penguin_01: ['#7da6c9', '#f5f9ff'], tiny_panda_01: ['#64748b', '#f5f5f4'], garden_hedgehog_01: ['#aa8065', '#efd0a4'], star_unicorn_01: ['#c58cf0', '#f5d0fe'] };
+  const [bodyColor, bellyColor] = colors[petId] ?? ['#6cc28a', '#f7e7a6'];
   const scale = { EGG: 1, BABY: 0.8, TEEN: 0.9, MASTER: 1 }[stage];
   const shut = mood === 'sleeping' || mood === 'loved';
   return (
@@ -22,12 +24,12 @@ export function Dragon({ stage, items, mood }: { stage: Stage; items: string[]; 
             <path className="koko-wing right" d={stage === 'BABY' ? 'M86 82q20-12 18 12-9-6-19 2z' : 'M88 78q30-26 26 14-14-8-26 6z'} fill="#f5b86a" />
             <path className="koko-tail" d="M84 110q28 8 26-18-8 14-24 4z" fill="#6cc28a" />
             <g className="koko-body">
-              <ellipse cx="60" cy="96" rx="30" ry="28" fill="#6cc28a" />
-              <ellipse cx="60" cy="102" rx="18" ry="19" fill="#f7e7a6" />
+              <ellipse cx="60" cy="96" rx="30" ry="28" fill={bodyColor} />
+              <ellipse cx="60" cy="102" rx="18" ry="19" fill={bellyColor} />
               <path d="M48 96h24M46 104h28M49 112h22" stroke="#ecd27a" strokeWidth="1.5" />
             </g>
             <g className="koko-head">
-              <circle cx="60" cy="52" r="32" fill="#7ccf98" />
+              <circle cx="60" cy="52" r="32" fill={bodyColor} />
               <path d="M38 28l-6-18 18 10zM82 28l6-18-18 10z" fill="#f5b86a" />
               {stage === 'MASTER' && <path d="M52 20l8-18 8 18z" fill="#f08a7e" />}
               {shut ? (
@@ -46,7 +48,7 @@ export function Dragon({ stage, items, mood }: { stage: Stage; items: string[]; 
               {items.includes('hat_flower') && <text x="86" y="36" fontSize="24" textAnchor="middle">🌸</text>}
               {items.includes('hat_crown_gold') && <text x="60" y="26" fontSize="30" textAnchor="middle">👑</text>}
             </g>
-            <ellipse cx="46" cy="122" rx="12" ry="7" fill="#6cc28a" /><ellipse cx="74" cy="122" rx="12" ry="7" fill="#6cc28a" />
+            <ellipse cx="46" cy="122" rx="12" ry="7" fill={bodyColor} /><ellipse cx="74" cy="122" rx="12" ry="7" fill={bodyColor} />
           </g>
         )}
       </g>

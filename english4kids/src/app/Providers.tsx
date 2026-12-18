@@ -1,6 +1,7 @@
 import { MotionConfig } from 'framer-motion';
 import { useEffect, type ReactNode } from 'react';
 import { Sky, TapSparkles } from '../components/ui/Effects';
+import { ZoomView } from '../components/ui/Zoom';
 import { Bobo } from '../screens/art';
 import { useUserStore } from '../store/userStore';
 
@@ -24,6 +25,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <Sky />
       {children}
       <TapSparkles />
+      <ZoomView />
     </MotionConfig>
   );
 }

@@ -1,10 +1,10 @@
-import { applyLesson, chooseScene, claim, dayKey, feed, finishRound, newGame, openGift, play, refresh, renamePet, toggleItem, type Reward } from '../../shared/game';
+import { applyLesson, choosePet, chooseScene, claim, dayKey, feed, finishRound, newGame, openGift, play, refresh, renamePet, toggleItem, type Reward } from '../../shared/game';
 import { grade, type Submission } from '../../shared/grade';
 import type { CompletedLesson, GameState } from '../../shared/model';
 import { loadTexts, saveText, tg, userName } from '../lib/telegram';
 
-export type PetAction = { action: 'feed' | 'item' | 'scene' | 'rename'; id: string } | { action: 'play' };
-const PET_RULES = { feed, item: toggleItem, scene: chooseScene, rename: renamePet };
+export type PetAction = { action: 'feed' | 'item' | 'scene' | 'rename' | 'pet'; id: string } | { action: 'play' };
+const PET_RULES = { feed, item: toggleItem, scene: chooseScene, rename: renamePet, pet: choosePet };
 
 export interface Game {
   load(): GameState;

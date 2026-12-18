@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { FOODS, ITEMS, PLAY_ENERGY, SCENES } from '../../../shared/game';
+import { FOODS, ITEMS, PETS, PLAY_ENERGY, SCENES } from '../../../shared/game';
 import { Emoji, RichText } from '../../components/ui/Emoji';
 import { chime } from '../../lib/sound';
 import { haptic, impact } from '../../lib/telegram';
@@ -38,6 +38,7 @@ export function PetScreen() {
   if (!pet) return null;
 
   const mood: Mood = doing?.mood ?? (pet.energy < PLAY_ENERGY ? 'sleeping' : pet.hunger < 30 || pet.happiness < 30 ? 'sad' : 'happy');
+  const petSound = pet.petId.includes('cat') ? 'purr' : pet.petId.includes('parrot') ? 'chirp' : pet.petId.includes('fox') ? 'bark' : 'boing';
   const show = (next: Mood, prop: string) => {
     clearTimeout(timer.current);
     setDoing({ mood: next, prop, id: Date.now() });
@@ -70,8 +71,8 @@ export function PetScreen() {
         <span className="scenery one" aria-hidden><Emoji e={{ beach: '☀️', night: '🌙', space: '🪐' }[pet.scene!] ?? '☁️'} /></span>
         <span className="scenery two" aria-hidden><Emoji e={{ beach: '🌴', night: '⭐', space: '🚀' }[pet.scene!] ?? '🦋'} /></span>
         <motion.div key={pet.scene} className="bubble-say" initial={{ scale: 0.6 }} animate={{ scale: 1 }}><RichText text={SAYS[mood]} /></motion.div>
-        <button className="pet-touch" aria-label={`អង្អែល ${pet.name}`} onClick={() => { chime('boing'); impact(); show('loved', '💖'); }}>
-          <Dragon stage={pet.stage} items={pet.equippedItems} mood={mood} />
+        <button className="pet-touch" aria-label={`អង្អែល ${pet.name}`} onClick={() => { chime(petSound); impact(); show('loved', '💖'); }}>
+          <Dragon petId={pet.petId} stage={pet.stage} items={pet.equippedItems} mood={mood} />
         </button>
         <AnimatePresence>
           {doing?.mood === 'eating' && (
@@ -93,6 +94,11 @@ export function PetScreen() {
         <Meter label="⚡ កម្លាំង" value={pet.energy} color="#6fa8dc" />
         <Meter label="✨ XP" value={pet.xp} max={pet.xpToNextLevel} color="#5cbf8a" />
       </div>
+
+      <section className="pet-collection w-full">
+        <div className="flex items-center justify-between"><h3 className="m-0">🐾 មិត្តភក្តិរបស់ខ្ញុំ</h3><small>{PETS.length} សត្វ</small></div>
+        <div className="grid three w-full">{PETS.map((p) => { const owned = p.cost === 0 || pet.ownedItems.includes(`pet:${p.id}`); const active = pet.petId === p.id; return <button key={p.id} className={`pet-card ${active ? 'chosen' : ''}`} disabled={!owned && coins < p.cost} onClick={() => run({ action: 'pet', id: p.id }, () => show('loved', '✨'), 'sparkle')}><span className="pet-card-art" style={{ background: `linear-gradient(145deg, ${p.color}, #fff)` }}><Emoji e={p.icon} /></span><b>{p.name}</b><small>{active ? '✅ កំពុងនៅជាមួយ' : owned ? 'ជ្រើសរើស' : <>{p.cost} 🪙</>}</small></button>; })}</div>
+      </section>
 
       <h3 className="self-start"><Emoji e="🍽️" /> ចំណី</h3>
       <div className="grid three w-full">

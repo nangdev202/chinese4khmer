@@ -1,5 +1,7 @@
 import photos from '../data/photos.json';
 import { Emoji } from '../components/ui/Emoji';
+import { Icon } from '../components/ui/Zoom';
+import { useZoom } from '../store/zoomStore';
 
 const PHOTOS: Record<string, { file: string }> = photos;
 
@@ -7,7 +9,18 @@ const PHOTOS: Record<string, { file: string }> = photos;
 export function Pic({ pic, big, word, lazy }: { pic: string; big?: boolean; word?: string; lazy?: boolean }) {
   const size = big ? 'big' : '';
   const photo = word ? PHOTOS[word] : undefined;
-  if (photo) return <img className={`photo emoji ${size}`} src={`./photo/${photo.file}`} alt={word} draggable={false} loading={big || lazy === false ? 'eager' : 'lazy'} decoding="async" />;
+  if (photo) {
+    const src = `./photo/${photo.file}`;
+    const img = <img className={`photo emoji ${size}`} src={src} alt={word} draggable={false} loading={big || lazy === false ? 'eager' : 'lazy'} decoding="async" />;
+    if (!big) return img;
+    // a span, not a button: the picture often sits inside a button that already does something
+    return (
+      <span className="zoomable">
+        {img}
+        <span className="zoom-btn" role="button" tabIndex={0} aria-label="ពង្រីករូប" onClick={(e) => { e.stopPropagation(); useZoom.getState().open(src, word!); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); useZoom.getState().open(src, word!); } }}><Icon /></span>
+      </span>
+    );
+  }
   return pic.startsWith('#') ? <i className={`swatch ${size}`} style={{ background: pic }} /> : <Emoji e={pic} className={`emoji ${size}`} />;
 }
 
