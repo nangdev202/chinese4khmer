@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasModel, loadModel, swapIn } from './external';
 import { buildPet, dispose, pose, type PoseMood } from './models';
 import { prepareRenderer, setupStage } from './stage';
 
@@ -31,11 +32,12 @@ function close() {
   kit = undefined;
 }
 
-function shoot(petId: string, mood: PoseMood): string | null {
+function shoot(petId: string, mood: PoseMood, model: THREE.Object3D | null): string | null {
   try {
     const { renderer, scene, camera } = open();
     const rig = buildPet(petId, 'MASTER', []);
     scene.add(rig.root);
+    if (model) swapIn(rig, model);
     pose(rig, mood, mood === 'cheer' ? 0.6 : 1);
     rig.root.rotation.y = petId === 'bobo_elephant' ? -0.25 : -0.4;
     renderer.render(scene, camera);
@@ -57,8 +59,8 @@ export function preview(petId: string, mood: PoseMood = 'happy'): Promise<string
   if (running) return running;
   pending++;
   // one at a time, with a breath in between so that the screen stays smooth
-  const job = chain.then(() => new Promise<string | null>((resolve) => setTimeout(() => {
-    const url = shoot(petId, mood);
+  const job = chain.then(async () => (hasModel(petId) ? loadModel(petId) : null)).then((model) => new Promise<string | null>((resolve) => setTimeout(() => {
+    const url = shoot(petId, mood, model);
     if (url) done.set(key, url);
     resolve(url);
   }, 40))).finally(() => {

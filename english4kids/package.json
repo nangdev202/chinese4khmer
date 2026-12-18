@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "images": "node scripts/make_images.mjs",
+    "sketchfab": "node scripts/sketchfab.mjs",
     "bot:setup": "node --env-file=.env bot/bot.mjs"
   },
   "dependencies": {

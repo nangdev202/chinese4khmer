@@ -34,6 +34,12 @@ export const PETS = [
   { id: 'tiny_panda_01', name: 'Bao', species: 'Little Panda', icon: '🐼', cost: 360, color: '#64748b' },
   { id: 'garden_hedgehog_01', name: 'Prickle', species: 'Garden Hedgehog', icon: '🦔', cost: 400, color: '#aa8065' },
   { id: 'star_unicorn_01', name: 'Nova', species: 'Star Unicorn', icon: '🦄', cost: 450, color: '#c58cf0' },
+  { id: 'grey_wolf_01', name: 'Ash', species: 'Grey Wolf', icon: '🐺', cost: 480, color: '#8a94a3' },
+  { id: 'spot_cow_01', name: 'Daisy', species: 'Spotted Cow', icon: '🐮', cost: 500, color: '#e3e6ea' },
+  { id: 'pink_pig_01', name: 'Penny', species: 'Pink Piglet', icon: '🐷', cost: 520, color: '#f6b5c0' },
+  { id: 'cheeky_monkey_01', name: 'Coco', species: 'Cheeky Monkey', icon: '🐵', cost: 540, color: '#b4824f' },
+  { id: 'sleepy_koala_01', name: 'Kiki', species: 'Sleepy Koala', icon: '🐨', cost: 560, color: '#aab1b9' },
+  { id: 'lion_cub_01', name: 'Leo', species: 'Lion Cub', icon: '🦁', cost: 600, color: '#e8b04a' },
 ] as const;
 
 /** Game rounds that earn coins each day; after that they are just for fun. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Stage } from '../../../shared/model';
 import { Dragon } from './Dragon';
+import { animateExternal, hasModel, loadModel, swapIn } from './external';
 import { buildPet, dispose, pose, type PoseMood } from './models';
 import { prepareRenderer, setupStage } from './stage';
 
@@ -52,6 +53,12 @@ export default function Pet3D({ petId, stage, items, mood, size = SIZE }: { petI
 
     const rig = buildPet(petId ?? 'baby_dragon_01', stage, items);
     scene.add(rig.root);
+    let gone = false;
+    if (stage !== 'EGG' && hasModel(petId)) {
+      loadModel(petId!).then((m) => {
+        if (m && !gone) { swapIn(rig, m); if (still) draw(); }
+      });
+    }
 
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const began = performance.now();
@@ -63,6 +70,7 @@ export default function Pet3D({ petId, stage, items, mood, size = SIZE }: { petI
       before = now;
       const t = (now - began) / 1000;
       pose(rig, moodRef.current, t);
+      if (rig.external) animateExternal(rig.external, moodRef.current, t);
       let sway = 0;
       if (!view.dragging) {
         view.yaw += view.vel * dt;
@@ -118,6 +126,7 @@ export default function Pet3D({ petId, stage, items, mood, size = SIZE }: { petI
     draw();
 
     return () => {
+      gone = true;
       clearTimeout(fade);
       cancelAnimationFrame(frame);
       canvas.removeEventListener('pointerdown', down);
