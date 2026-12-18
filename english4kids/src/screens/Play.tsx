@@ -40,6 +40,7 @@ export function Play({ lesson, onFinish, onExit, footer }: Props) {
     if (again) setQueue([...queue, step]);
     if (again || index + 1 < queue.length) return setIndex(index + 1);
     chime('win');
+    setTimeout(() => chime('sparkle'), 700);
     // every word this lesson asked about, so that right answers leave the practice list
     const seen = steps.flatMap((s) => (s.type === 'match' || s.type === 'memory' ? s.words : (s.type === 'pick' || s.type === 'spell' || s.type === 'write' || s.type === 'choose') && s.word ? [s.word] : [])).map((w) => w.en);
     onFinish(mistakes, seen, missed);
@@ -65,12 +66,12 @@ export function Play({ lesson, onFinish, onExit, footer }: Props) {
       <Combo count={combo} />
       <Oops count={toasts} />
       {/* the key starts every step with a clean state */}
-      <StepView key={index} step={step} level={lesson.unit.level} onDone={next} onWrong={wrong} />
+      <StepView key={index} step={step} level={lesson.unit.level} combo={combo} onDone={next} onWrong={wrong} />
     </div>
   );
 }
 
-function StepView({ step, level, onDone, onWrong }: { step: Step; level: number; onDone: (again?: boolean) => void; onWrong: (word?: string, toast?: boolean) => void }) {
+function StepView({ step, level, combo, onDone, onWrong }: { step: Step; level: number; combo: number; onDone: (again?: boolean) => void; onWrong: (word?: string, toast?: boolean) => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [used, setUsed] = useState<number[]>([]);
   const [result, setResult] = useState<Result>(null);
@@ -87,7 +88,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
   const judge = (right: boolean, word?: string, spoken?: string) => {
     setResult(right ? 'good' : 'bad');
     if (!right) return onWrong(word, false);
-    chime('right');
+    chime('right', combo);
     haptic('success');
     if (spoken) setTimeout(() => say(spoken), 450);
   };
@@ -109,7 +110,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
         <main>
           <h2 className="ask-title">ពាក្យថ្មី</h2>
           <button className="card" onClick={() => say(step.word.en)}>
-            <Pic pic={step.word.pic} word={step.word.en} big />
+            <Pic pic={step.word.pic} word={step.word.en} big lazy={false} />
             <span className="word">{step.word.en}</span>
             <span>{step.word.km}</span>
             <span className="ear">🔊</span>
@@ -126,7 +127,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
       <>
         <main>
           <Ask title={{ sound: 'ស្ដាប់ រួចជ្រើសរូប', picture: 'តើនេះជាអ្វី?', word: 'អាន រួចជ្រើសរូប' }[ask]} mood={mood}>
-            {ask === 'picture' ? <Pic pic={word.pic} word={word.en} big /> : (
+            {ask === 'picture' ? <Pic pic={word.pic} word={word.en} big lazy={false} /> : (
               <>
                 <button className="hear" onClick={() => say(word.en)} aria-label="ស្ដាប់">🔊</button>
                 {ask === 'word' && <span className="line">{word.en}</span>}
@@ -138,12 +139,12 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
           <div className={`options ${ask === 'picture' ? 'rows' : ''}`}>
             {options.map((o, i) => (
               <Option key={o.en} n={i + 1} label={o.en} state={state(o.en, word.en)} disabled={!!result} onClick={() => { say(o.en); setPicked(o.en); }}>
-                {ask === 'picture' ? <span className="word small">{o.en}</span> : <Pic pic={o.pic} word={o.en} />}
+                {ask === 'picture' ? <span className="word small">{o.en}</span> : <Pic pic={o.pic} word={o.en} lazy={false} />}
               </Option>
             ))}
           </div>
         </main>
-        {bar(picked !== null, ask === 'picture' ? word.en : <>{word.en} <Pic pic={word.pic} word={word.en} /></>, () => judge(picked === word.en, word.en, word.en))}
+        {bar(picked !== null, ask === 'picture' ? word.en : <>{word.en} <Pic pic={word.pic} word={word.en} lazy={false} /></>, () => judge(picked === word.en, word.en, word.en))}
       </>
     );
   }
@@ -155,14 +156,14 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
       <>
         <main>
           <Ask title={title} mood={mood}>
-            {show.word && <Pic pic={show.word.pic} word={show.word.en} big />}
+            {show.word && <Pic pic={show.word.pic} word={show.word.en} big lazy={false} />}
             {show.say && <button className="hear" onClick={() => say(show.say!)} aria-label="ស្ដាប់">🔊</button>}
             {show.text && <span className="line">{show.text}</span>}
           </Ask>
           <div className={`options ${pictures && options.length === 3 ? '' : pictures ? 'two' : 'rows'}`}>
             {options.map((o, i) => (
               <Option key={o.label} n={i + 1} label={o.label} state={state(o.label, answer)} disabled={!!result} onClick={() => choose(o.label)}>
-                {o.word ? <Pic pic={o.word.pic} word={o.word.en} /> : <span className="word small">{o.label}</span>}
+                {o.word ? <Pic pic={o.word.pic} word={o.word.en} lazy={false} /> : <span className="word small">{o.label}</span>}
               </Option>
             ))}
           </div>
@@ -246,7 +247,7 @@ function StepView({ step, level, onDone, onWrong }: { step: Step; level: number;
     <>
       <main>
         <Ask title={spelling ? 'ប្រកបពាក្យ' : 'តម្រៀបប្រយោគ'} mood={mood}>
-          {step.type === 'spell' ? <Pic pic={step.word.pic} word={step.word.en} big /> : <span>{step.sentence.km}</span>}
+          {step.type === 'spell' ? <Pic pic={step.word.pic} word={step.word.en} big lazy={false} /> : <span>{step.sentence.km}</span>}
           <button className="hear" onClick={() => say(spoken)} aria-label="ស្ដាប់">🔊</button>
         </Ask>
         <div className={`built ${result ?? ''}`} aria-label="ចម្លើយ">
@@ -300,7 +301,7 @@ function Memory({ words, cards, onDone }: { words: Word[]; cards: Card[]; onDone
             const up = done || open.includes(i);
             return (
               <button key={i} className={`flip ${up ? 'up' : ''} ${done ? 'done' : ''}`} disabled={done} onClick={() => turn(i)} aria-label={up ? card.word.en : `កាត ${i + 1}`}>
-                {!up ? <Emoji e="❓" className="emoji" /> : card.face === 'pic' ? <Pic pic={card.word.pic} word={card.word.en} /> : <span>{card.word.en}</span>}
+                {!up ? <Emoji e="❓" className="emoji" /> : card.face === 'pic' ? <Pic pic={card.word.pic} word={card.word.en} lazy={false} /> : <span>{card.word.en}</span>}
               </button>
             );
           })}
@@ -351,7 +352,7 @@ function Type({ word, onDone, onWrong }: { word: Word; onDone: () => void; onWro
         <main>
           <h2>សរសេរពាក្យជាភាសាអង់គ្លេស</h2>
           <div className="prompt">
-            <Pic pic={word.pic} word={word.en} big />
+            <Pic pic={word.pic} word={word.en} big lazy={false} />
             <span className="meaning">{word.km}</span>
             <button type="button" className="listen" onClick={() => say(word.en)} aria-label="ស្ដាប់">🔊</button>
           </div>
@@ -404,7 +405,7 @@ function Match({ words, onDone, onWrong }: { words: Word[]; onDone: () => void; 
                   setPicked(null);
                 }}
               >
-                <Pic pic={w.pic} word={w.en} />
+                <Pic pic={w.pic} word={w.en} lazy={false} />
               </button>
             ))}
           </div>

@@ -38,7 +38,7 @@ export function Learn() {
   const nextLesson = LESSONS.find((l) => l.unit.level === level && !progress.stars[l.id]);
   const review = reviewLesson(level, progress.missed, progress.stars);
   const today = lessonsToday(progress);
-  const open = (next: () => void) => () => { chime('tap'); next(); window.scrollTo(0, 0); };
+  const open = (next: () => void, sound: 'tap' | 'whoosh' = 'tap') => () => { chime(sound); next(); window.scrollTo(0, 0); };
   const subjects = (
     <div className="subjects">
       {SUBJECTS.map(([id, icon, label, color]) => (
@@ -88,14 +88,14 @@ export function Learn() {
             <small>{today >= DAILY_GOAL ? 'ពូកែណាស់!' : 'គោលដៅថ្ងៃនេះ'}</small>
           </div>
           {nextLesson && (
-            <button className="continue" onClick={open(() => start(nextLesson))}>
+            <button className="continue" onClick={open(() => start(nextLesson), 'whoosh')}>
               <Emoji e={nextLesson.unit.icon} />
               <span className="grow"><small>{nextLesson.unit.name} · {nextLesson.title}</small><b>រៀនបន្ត</b></span>
               <span className="go">▶</span>
             </button>
           )}
           {review && (
-            <button className="continue review" onClick={open(() => start(review))}>
+            <button className="continue review" onClick={open(() => start(review), 'whoosh')}>
               <Emoji e="🔁" />
               <span className="grow"><small>{progress.missed.length ? `${progress.missed.length} ពាក្យត្រូវហាត់ទៀត` : 'ពាក្យដែលបានរៀន'}</small><b>រំលឹកពាក្យ</b></span>
               <span className="go">▶</span>
@@ -136,7 +136,7 @@ export function Learn() {
           <p className="hint">{lessonsIn(unit).filter((l) => progress.stars[l.id]).length}/{lessonsIn(unit).length} មេរៀន</p>
           <Path
             color={unit.color}
-            nodes={lessonsIn(unit).map((l) => ({ id: l.id, icon: l.icon, title: l.title, stars: progress.stars[l.id] ?? 0, onClick: open(() => start(l)) }))}
+            nodes={lessonsIn(unit).map((l) => ({ id: l.id, icon: l.icon, title: l.title, stars: progress.stars[l.id] ?? 0, onClick: open(() => start(l), 'whoosh') }))}
           />
         </main>
       )}

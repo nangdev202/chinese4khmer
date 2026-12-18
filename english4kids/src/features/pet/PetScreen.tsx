@@ -45,10 +45,10 @@ export function PetScreen() {
     home.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     timer.current = setTimeout(() => setDoing(null), 1800);
   };
-  const run = (action: PetAction, then?: () => void) => {
+  const run = (action: PetAction, then?: () => void, sound: Parameters<typeof chime>[0] = 'coin') => {
     impact();
     if (!act(action)) return haptic('error');
-    chime('right');
+    chime(sound);
     haptic('success');
     then?.();
   };
@@ -70,7 +70,7 @@ export function PetScreen() {
         <span className="scenery one" aria-hidden><Emoji e={{ beach: '☀️', night: '🌙', space: '🪐' }[pet.scene!] ?? '☁️'} /></span>
         <span className="scenery two" aria-hidden><Emoji e={{ beach: '🌴', night: '⭐', space: '🚀' }[pet.scene!] ?? '🦋'} /></span>
         <motion.div key={pet.scene} className="bubble-say" initial={{ scale: 0.6 }} animate={{ scale: 1 }}><RichText text={SAYS[mood]} /></motion.div>
-        <button className="pet-touch" aria-label={`អង្អែល ${pet.name}`} onClick={() => { chime('tap'); impact(); show('loved', '💖'); }}>
+        <button className="pet-touch" aria-label={`អង្អែល ${pet.name}`} onClick={() => { chime('boing'); impact(); show('loved', '💖'); }}>
           <Dragon stage={pet.stage} items={pet.equippedItems} mood={mood} />
         </button>
         <AnimatePresence>
@@ -97,12 +97,12 @@ export function PetScreen() {
       <h3 className="self-start"><Emoji e="🍽️" /> ចំណី</h3>
       <div className="grid three w-full">
         {FOODS.map((f) => (
-          <button key={f.id} className="letter" disabled={coins < f.cost || pet.hunger >= 100} onClick={() => run({ action: 'feed', id: f.id }, () => show('eating', f.icon))}>
+          <button key={f.id} className="letter" disabled={coins < f.cost || pet.hunger >= 100} onClick={() => run({ action: 'feed', id: f.id }, () => show('eating', f.icon), 'munch')}>
             <Emoji e={f.icon} className="emoji" /><small>{f.name}</small><small>{f.cost} <Emoji e="🪙" /></small>
           </button>
         ))}
       </div>
-      <button className="btn" disabled={pet.energy < PLAY_ENERGY} onClick={() => run({ action: 'play' }, () => show('playing', '🎾'))}>🎾 លេងជាមួយ {pet.name}</button>
+      <button className="btn" disabled={pet.energy < PLAY_ENERGY} onClick={() => run({ action: 'play' }, () => show('playing', '🎾'), 'play')}>🎾 លេងជាមួយ {pet.name}</button>
 
       <h3 className="self-start"><Emoji e="👑" /> គ្រឿងតុបតែង</h3>
       <div className="grid three w-full">

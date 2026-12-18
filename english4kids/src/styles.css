@@ -536,4 +536,77 @@ ul.words img.photo.emoji, .peek img.photo.emoji { width: 2.8rem; }
 .rows .option img.photo.emoji, ul.words img.photo.emoji { width: 2.8rem; height: 2.8rem; }
 .card img.photo.emoji.big { width: 100%; max-width: 260px; height: auto; aspect-ratio: 1; }
 .options:not(.rows) .option { padding-bottom: 34px; }
+
+/* polish: header, tab bar, lesson card */
+.top { padding: calc(14px + env(safe-area-inset-top)) 16px 10px; overflow: visible; }
+.top > svg { flex: none; margin-top: 4px; }
+@keyframes floaty-soft { 50% { transform: translateY(-5px); } }
+.top > svg, .floaty { animation-name: floaty-soft; }
+.card > .emoji.big, .prompt > .emoji.big, .quiz-icon, .speech .emoji.big { animation-name: floaty-soft; }
+.age, .score { box-shadow: 0 2px 0 var(--line); font-size: .95rem; }
+.app { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+nav { padding: 10px 8px calc(8px + env(safe-area-inset-bottom)); gap: 4px; border-radius: 26px 26px 0 0; }
+nav button { position: relative; border-radius: 18px; padding: 6px 2px 4px; gap: 2px; opacity: .7; font-size: .78rem; }
+nav button.on { background: color-mix(in srgb, var(--go) 16%, transparent); opacity: 1; }
+nav .em { width: 1.9rem; height: 1.9rem; }
+nav button.on .em { transform: scale(1.12); }
+.tab-dot { display: none; }
+.panel { padding: 14px 16px; }
+.quest { margin-bottom: 12px; }
+.sky-bg span { opacity: .1; }
+
+/* polish: photos fill their cards */
+img.photo.emoji { background: color-mix(in srgb, var(--text) 8%, var(--card)); object-position: center 40%; }
+.options:not(.rows) .option { flex-direction: column; padding: 6px; align-items: stretch; }
+.options:not(.rows) .option img.photo.emoji { width: 100%; height: auto; max-width: none; aspect-ratio: 1; border-radius: 14px; }
+.options:not(.rows) .option .emoji:not(.photo) { margin: auto; }
+.options.two img.photo.emoji { width: 100%; height: auto; }
+.option kbd { background: rgb(255 255 255 / .92); color: #2f4858; opacity: 1; border-color: transparent; box-shadow: 0 1px 4px rgb(0 0 0 / .2); z-index: 1; }
+.options:not(.rows) .option kbd { left: 12px; bottom: 12px; }
+.choice img.photo.emoji, .balloon img.photo.emoji { border-radius: 14px; }
+.card img.photo.emoji.big, .speech img.photo.big { border: 5px solid #fff; box-shadow: 0 10px 24px rgb(0 0 0 / .18); }
+.peek img.photo.emoji, ul.words img.photo.emoji, .letter img.photo.emoji { border: 2px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .15); }
+.balloon img.photo.emoji { width: 84px; height: 84px; border: 3px solid #fff; border-radius: 50%; }
+img.emoji.big:not(.photo) { filter: drop-shadow(0 10px 10px rgb(0 0 0 / .18)); }
+.card img.photo.emoji.big, .speech img.photo.big { width: auto; height: auto; max-width: 100%; max-height: 260px; aspect-ratio: auto; object-fit: contain; }
+
+/* polish: bigger pictures that are easy to see */
+.peek { gap: 10px; padding: 12px 2px 14px; }
+.peek button { width: 76px; height: 76px; border-radius: 20px; }
+.peek img.photo.emoji { width: 64px; height: 64px; border-radius: 14px; }
+.peek img.emoji:not(.photo) { width: 3.2rem; height: 3.2rem; }
+.peek .swatch { width: 3rem; height: 3rem; }
+ul.words { gap: 10px; }
+ul.words button { padding: 8px 14px; font-size: 1.2rem; }
+ul.words img.photo.emoji { width: 4.2rem; height: 4.2rem; border-radius: 14px; }
+ul.words img.emoji:not(.photo) { width: 3.2rem; height: 3.2rem; }
+ul.words .swatch { width: 3rem; height: 3rem; }
+.letter img.photo.emoji { max-width: 100%; width: 100%; height: auto; aspect-ratio: 1; border-radius: 16px; }
+.letter .emoji:not(.photo) { width: 4.6rem; height: 4.6rem; }
+.option img.emoji:not(.photo) { width: 5.4rem; height: 5.4rem; }
+.options:not(.rows) .option { min-height: 130px; }
+.rows .option img.photo.emoji, .rows .option img.emoji { width: 3.6rem; height: 3.6rem; }
+.choice img.emoji:not(.photo) { width: 5rem; height: 5rem; }
+.choice img.photo.emoji { width: 100%; max-width: 110px; height: auto; aspect-ratio: 1; }
+.speech .emoji.big:not(.photo) { width: 7.5rem; height: 7.5rem; }
+img.emoji.big:not(.photo) { width: 10.5rem; height: 10.5rem; }
+.card img.photo.emoji.big, .speech img.photo.big { max-height: 320px; }
+.flip { height: 112px; }
+.flip.up .emoji:not(.photo) { width: 4rem; height: 4rem; }
+.flip.up img.photo.emoji { max-width: 100px; width: 100%; height: auto; aspect-ratio: 1; }
+.balloon { width: 150px; height: 176px; }
+.balloon img.photo.emoji { width: 104px; height: 104px; }
+.balloon .emoji:not(.photo) { width: 5.6rem; height: 5.6rem; }
+.balloons { gap: 34px 14px; }
+.art { width: 104px; height: 104px; }
+.art .em { width: 78px; height: 78px; }
+.game-card > .em, .banner > .em { width: 4.6rem; height: 4.6rem; }
+.node { width: 94px; height: 86px; }
+.node .em { width: 58px; height: 58px; }
+.example .em { width: 4rem; height: 4rem; }
+@media (max-height: 700px) {
+  .flip { height: 88px; }
+  .card img.photo.emoji.big, .speech img.photo.big { max-height: 200px; }
+  .options:not(.rows) .option { min-height: 104px; }
+}
 }

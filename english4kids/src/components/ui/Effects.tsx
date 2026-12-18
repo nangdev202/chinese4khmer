@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { chime } from '../../lib/sound';
 import { Emoji } from './Emoji';
 
 const SKY = [['☁️', 8, 12, 26], ['⭐', 82, 22, 19], ['🎈', 14, 58, 23], ['🦋', 76, 70, 17], ['☁️', 58, 40, 31], ['✨', 36, 84, 21]] as const;
@@ -38,6 +39,7 @@ export function Coins({ value }: { value: number }) {
     const from = before.current;
     if (from === value) return;
     before.current = value;
+    if (value > from && from > 0) chime('coin');
     setChange({ by: value - from, id: Date.now() });
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {

@@ -60,6 +60,7 @@ export function Trace({ set, onExit }: { set: keyof typeof SETS; onExit: () => v
     if (!done && score(alpha(guide.current!), alpha(ink.current!), SIZE).good) {
       setDone(true);
       chime('win');
+      setTimeout(() => chime('sparkle'), 600);
       haptic('success');
     }
   };

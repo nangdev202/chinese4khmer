@@ -54,7 +54,8 @@ export function Balloons({ onExit }: { onExit: () => void }) {
       return;
     }
     setPopped(true);
-    chime('right');
+    chime('pop');
+    setTimeout(() => chime('right'), 120);
     haptic('success');
     const total = right + (wrong.length ? 0 : 1);
     setRight(total);
@@ -91,7 +92,7 @@ export function Balloons({ onExit }: { onExit: () => void }) {
                 transition={burst ? { duration: 0.3 } : { y: { repeat: Infinity, duration: 2.2 + i * 0.35, ease: 'easeInOut' }, opacity: { duration: 0.3 } }}
                 onClick={() => pop(o)}
               >
-                <Pic pic={o.pic} word={o.en} />
+                <Pic pic={o.pic} word={o.en} lazy={false} />
               </motion.button>
             );
           })}

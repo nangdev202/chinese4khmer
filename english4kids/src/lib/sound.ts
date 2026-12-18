@@ -13,12 +13,28 @@ export function say(text: string) {
   player.play().catch(() => {});
 }
 
+type Note = { f: number; at: number; len: number; type?: OscillatorType; vol?: number; to?: number; noise?: boolean };
+const n = (f: number, at: number, len: number, extra: Partial<Note> = {}): Note => ({ f, at, len, ...extra });
+
 const EFFECTS = {
-  tap: [[520, 0, 0.06]],
-  right: [[660, 0, 0.1], [880, 0.09, 0.1], [1320, 0.18, 0.22]],
-  wrong: [[330, 0, 0.12], [262, 0.12, 0.2]],
-  win: [[523, 0, 0.14], [659, 0.12, 0.14], [784, 0.24, 0.14], [1047, 0.36, 0.5]],
-} as const;
+  tap: [n(520, 0, 0.06, { vol: 0.06 })],
+  right: [n(660, 0, 0.1), n(880, 0.09, 0.1), n(1320, 0.18, 0.22), n(1760, 0.18, 0.3, { type: 'sine', vol: 0.06 })],
+  wrong: [n(220, 0, 0.14, { type: 'sawtooth', vol: 0.09, to: 170 }), n(165, 0.13, 0.24, { type: 'sawtooth', vol: 0.09, to: 120 })],
+  win: [n(523, 0, 0.14), n(659, 0.12, 0.14), n(784, 0.24, 0.14), n(1047, 0.36, 0.5), n(1319, 0.36, 0.5, { type: 'sine', vol: 0.08 })],
+  /** a balloon bursting */
+  pop: [n(0, 0, 0.09, { noise: true, vol: 0.22 }), n(900, 0, 0.12, { type: 'sine', to: 200, vol: 0.2 })],
+  /** a coin landing */
+  coin: [n(988, 0, 0.08, { type: 'square', vol: 0.07 }), n(1319, 0.07, 0.3, { type: 'square', vol: 0.07 })],
+  /** a quick rising sweep, for opening a lesson */
+  whoosh: [n(0, 0, 0.22, { noise: true, vol: 0.07 }), n(300, 0, 0.22, { type: 'sine', to: 900, vol: 0.08 })],
+  /** a spring, for stroking the pet */
+  boing: [n(300, 0, 0.3, { type: 'sine', to: 700, vol: 0.2 }), n(700, 0.3, 0.2, { type: 'sine', to: 420, vol: 0.14 })],
+  /** crunching */
+  munch: [n(0, 0, 0.06, { noise: true, vol: 0.2 }), n(0, 0.14, 0.06, { noise: true, vol: 0.2 }), n(0, 0.28, 0.06, { noise: true, vol: 0.2 }), n(520, 0.36, 0.12, { type: 'sine', vol: 0.1 })],
+  /** a play-time jingle */
+  play: [n(587, 0, 0.1), n(740, 0.1, 0.1), n(587, 0.2, 0.1), n(880, 0.3, 0.2)],
+  sparkle: [n(1568, 0, 0.1, { type: 'sine', vol: 0.1 }), n(2093, 0.07, 0.12, { type: 'sine', vol: 0.1 }), n(2637, 0.14, 0.25, { type: 'sine', vol: 0.1 })],
+} satisfies Record<string, Note[]>;
 
 const MUTE_KEY = 'english4kids_quiet';
 let quiet = false;
@@ -31,21 +47,39 @@ export function setQuiet(next: boolean) {
   try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* storage blocked */ }
 }
 
-/** Short synthesised effects: [frequency, start, length]. */
-export function chime(name: keyof typeof EFFECTS) {
+let hiss: AudioBuffer | undefined;
+
+/** Short synthesised effects. `step` lifts the pitch, so that a run of right answers climbs. */
+export function chime(name: keyof typeof EFFECTS, step = 0) {
   if (quiet || typeof AudioContext === 'undefined') return;
   ctx ??= new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
-  for (const [freq, at, length] of EFFECTS[name]) {
-    const start = ctx.currentTime + at;
-    const osc = ctx.createOscillator();
+  const lift = 2 ** (Math.min(step, 7) / 12 * 2);
+  for (const note of EFFECTS[name]) {
+    const start = ctx.currentTime + note.at;
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(name === 'tap' ? 0.06 : 0.18, start);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + length);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + length);
+    gain.gain.setValueAtTime(note.vol ?? 0.18, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + note.len);
+    let source: AudioScheduledSourceNode;
+    if (note.noise) {
+      hiss ??= (() => {
+        const buffer = ctx!.createBuffer(1, ctx!.sampleRate / 2, ctx!.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        return buffer;
+      })();
+      const noise = ctx.createBufferSource();
+      noise.buffer = hiss;
+      source = noise;
+    } else {
+      const osc = ctx.createOscillator();
+      osc.type = note.type ?? 'triangle';
+      osc.frequency.setValueAtTime(note.f * lift, start);
+      if (note.to) osc.frequency.exponentialRampToValueAtTime(note.to * lift, start + note.len);
+      source = osc;
+    }
+    source.connect(gain).connect(ctx.destination);
+    source.start(start);
+    source.stop(start + note.len);
   }
 }

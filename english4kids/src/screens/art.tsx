@@ -4,10 +4,10 @@ import { Emoji } from '../components/ui/Emoji';
 const PHOTOS: Record<string, { file: string }> = photos;
 
 /** A word's picture: a 3D emoji, or a colour swatch. */
-export function Pic({ pic, big, word }: { pic: string; big?: boolean; word?: string }) {
+export function Pic({ pic, big, word, lazy }: { pic: string; big?: boolean; word?: string; lazy?: boolean }) {
   const size = big ? 'big' : '';
   const photo = word ? PHOTOS[word] : undefined;
-  if (photo) return <img className={`photo emoji ${size}`} src={`./photo/${photo.file}`} alt={word} draggable={false} loading="lazy" />;
+  if (photo) return <img className={`photo emoji ${size}`} src={`./photo/${photo.file}`} alt={word} draggable={false} loading={big || lazy === false ? 'eager' : 'lazy'} decoding="async" />;
   return pic.startsWith('#') ? <i className={`swatch ${size}`} style={{ background: pic }} /> : <Emoji e={pic} className={`emoji ${size}`} />;
 }
 
