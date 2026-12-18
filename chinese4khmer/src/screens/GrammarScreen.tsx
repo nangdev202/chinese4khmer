@@ -1,3 +1,5 @@
+import { Icon } from '../components/Icon';
+import { T } from '../lib/english';
 import { useEffect, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { GrammarPoint } from '../data/grammar';
@@ -21,9 +23,9 @@ export function GrammarScreen({ point, alreadyDone, onFinish, onExit }: Props) {
     return (
       <div className="center">
         <Mascot size={140} />
-        <h1>យល់ហើយ!</h1>
-        <p>{wasDone ? 'អ្នកបានរំលឹកមេរៀននេះ' : '+10 XP · +5 💎'}</p>
-        <button className="btn primary" onClick={onExit}>បន្ត</button>
+        <h1><T>យល់ហើយ!</T></h1>
+        <p><T>{wasDone ? 'អ្នកបានរំលឹកមេរៀននេះ' : '+10 XP · +5 💎'}</T></p>
+        <button className="btn primary" onClick={onExit}><T>បន្ត</T></button>
       </div>
     );
   }
@@ -31,35 +33,35 @@ export function GrammarScreen({ point, alreadyDone, onFinish, onExit }: Props) {
   return (
     <div className="lesson">
       <header>
-        <button className="close" onClick={onExit} aria-label="ចាកចេញ">✕</button>
-        <b>{point.title}</b>
+        <button className="close" onClick={onExit} aria-label="ចាកចេញ"><Icon name="close" size={22} /></button>
+        <b><T>{point.title}</T></b>
       </header>
       <main>
         {question < 0 ? (
           <>
             <div className="card pattern">{point.pattern}</div>
-            <p>{point.explain}</p>
-            <h2>ឧទាហរណ៍</h2>
+            <p><T>{point.explain}</T></p>
+            <h2><T>ឧទាហរណ៍</T></h2>
             {point.examples.map((e) => (
               <button key={e.zh} className="bubble who0" onClick={() => speak(e.zh)}>
                 <span className="hanzi line">{e.zh}</span>
                 <small>{e.py}</small>
-                <span>{e.km}</span>
+                <span><T>{e.km}</T></span>
               </button>
             ))}
           </>
         ) : (
           <>
-            <h2>បំពេញចន្លោះ</h2>
+            <h2><T>បំពេញចន្លោះ</T></h2>
             <div className="prompt">
               <span className="hanzi small">{right ? current.q.replace('___', current.options[0]) : current.q}</span>
-              <span>{current.km}</span>
+              <span><T>{current.km}</T></span>
             </div>
             <div className="options">
               {options[question].map((o) => (
                 <button
                   key={o}
-                  className={`option ${picked === o ? (right ? 'on' : 'bad') : ''}`}
+                  className={`option ${picked === o ? (right ? 'good' : 'bad') : right ? 'dim' : ''}`}
                   disabled={right}
                   onClick={() => {
                     setPicked(o);
@@ -88,7 +90,7 @@ export function GrammarScreen({ point, alreadyDone, onFinish, onExit }: Props) {
             setQuestion(question + 1);
           }}
         >
-          {question < 0 ? 'ហាត់សំណួរ' : 'បន្ត'}
+          <T>{question < 0 ? 'ហាត់សំណួរ' : 'បន្ត'}</T>
         </button>
       </footer>
     </div>

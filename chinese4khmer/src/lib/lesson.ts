@@ -1,3 +1,4 @@
+import type { IconName } from '../components/Icon';
 import { UNITS, type Sentence, type Unit, type Word } from '../data/course';
 import { toneVariants } from './pinyin';
 
@@ -16,8 +17,8 @@ export type Focus = 'words' | 'match' | 'listen' | 'read' | 'recall' | 'tone' | 
 
 export interface Lesson { id: string; unit: Unit; title: string; focus: Focus; words: Word[]; sentences: Sentence[] }
 
-export const ICONS: Record<Focus, string> = {
-  words: '★', match: '🧩', listen: '🎧', read: '📖', recall: '🧠', tone: '🎵', type: '⌨️', sentence: '💬', review: '🏆',
+export const ICONS: Record<Focus, IconName> = {
+  words: 'star', match: 'match', listen: 'listen', read: 'words', recall: 'recall', tone: 'tone', type: 'type', sentence: 'sentence', review: 'league',
 };
 
 const WORDS_PER_LESSON = 4;
@@ -36,7 +37,7 @@ function lessonsOf(unit: Unit): Lesson[] {
   const learn = groups.map((words, i) => make(String(i + 1), 'words', `ពាក្យថ្មី ${i + 1}`, words));
   const half = Math.ceil(learn.length / 2);
   const firstHalf = groups.slice(0, half).flat();
-  return [
+  const base = [
     ...learn.slice(0, half),
     make('match', 'match', 'ផ្គូផ្គង', firstHalf),
     ...learn.slice(half),
@@ -48,6 +49,16 @@ function lessonsOf(unit: Unit): Lesson[] {
     make('sentence', 'sentence', 'ប្រយោគ'),
     make('review', 'review', 'រំលឹក'),
   ];
+
+  // Keep every chapter substantial and predictable, like a long-form
+  // Duolingo path. The extra nodes are short mastery checkpoints that reuse
+  // the chapter vocabulary with a different exercise mode.
+  const mastery: Focus[] = ['match', 'listen', 'read', 'tone', 'recall', 'type', 'sentence', 'review'];
+  const extra = Array.from({ length: Math.max(0, 30 - base.length) }, (_, i) => {
+    const focus = mastery[i % mastery.length];
+    return make(`mastery-${i + 1}`, focus, 'រំលឹក');
+  });
+  return [...base, ...extra];
 }
 
 export const LESSONS: Lesson[] = UNITS.flatMap(lessonsOf);

@@ -1,3 +1,6 @@
+import { Icon } from '../components/Icon';
+import { wordEn } from '../data/english';
+import { En, T } from '../lib/english';
 import { useEffect, useRef, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Word } from '../data/course';
@@ -43,10 +46,10 @@ export function SpeedScreen({ words, best, onFinish, onExit }: Props) {
     return (
       <div className="center">
         <Mascot size={140} />
-        <h1>អស់ពេល!</h1>
-        <p>ត្រូវ {score} ពាក្យ · +{Math.min(score, 20)} XP</p>
-        <p className="hint">{score > previousBest ? '🎉 កំណត់ត្រាថ្មី!' : `កំណត់ត្រា៖ ${previousBest}`}</p>
-        <button className="btn primary" onClick={onExit}>បន្ត</button>
+        <h1><T>អស់ពេល!</T></h1>
+        <p><T>{`ត្រូវ ${score} ពាក្យ · +${Math.min(score, 20)} XP`}</T></p>
+        <p className="hint"><T>{score > previousBest ? '🎉 កំណត់ត្រាថ្មី!' : `កំណត់ត្រា៖ ${previousBest}`}</T></p>
+        <button className="btn primary" onClick={onExit}><T>បន្ត</T></button>
       </div>
     );
   }
@@ -54,12 +57,12 @@ export function SpeedScreen({ words, best, onFinish, onExit }: Props) {
   return (
     <div className="lesson">
       <header>
-        <button className="close" onClick={onExit} aria-label="ចាកចេញ">✕</button>
+        <button className="close" onClick={onExit} aria-label="ចាកចេញ"><Icon name="close" size={22} /></button>
         <div className="bar"><i style={{ width: `${(left / SECONDS) * 100}%` }} /></div>
         <span className="hearts">⏱ {left}</span>
       </header>
       <main>
-        <h2>ពិន្ទុ៖ {score}</h2>
+        <h2><T>{`ពិន្ទុ៖ ${score}`}</T></h2>
         <div className="prompt"><span className="hanzi">{round.word.zh}</span><span className="pinyin">{round.word.py}</span></div>
         <div className="options">
           {round.options.map((o) => (
@@ -76,7 +79,7 @@ export function SpeedScreen({ words, best, onFinish, onExit }: Props) {
                 if (ok) setRound(next(round.word));
               }}
             >
-              {o.km}
+              {o.km}<En text={wordEn(o.zh)} />
             </button>
           ))}
         </div>

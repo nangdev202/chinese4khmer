@@ -1,3 +1,5 @@
+import { Icon } from '../components/Icon';
+import { T } from '../lib/english';
 import { useEffect, useRef, useState } from 'react';
 import { Mascot } from '../components/Mascot';
 import type { Dialogue } from '../data/dialogues';
@@ -35,9 +37,9 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
     return (
       <div className="center">
         <Mascot size={140} />
-        <h1>អានចប់ហើយ!</h1>
-        <p>{wasRead ? 'អ្នកបានរំលឹកការសន្ទនានេះ' : '+10 XP · +5 💎'}</p>
-        <button className="btn primary" onClick={onExit}>បន្ត</button>
+        <h1><T>អានចប់ហើយ!</T></h1>
+        <p><T>{wasRead ? 'អ្នកបានរំលឹកការសន្ទនានេះ' : '+10 XP · +5 💎'}</T></p>
+        <button className="btn primary" onClick={onExit}><T>បន្ត</T></button>
       </div>
     );
   }
@@ -45,38 +47,38 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
   return (
     <div className="lesson">
       <header>
-        <button className="close" onClick={onExit} aria-label="ចាកចេញ">✕</button>
-        <b>{dialogue.icon} {dialogue.title}</b>
+        <button className="close" onClick={onExit} aria-label="ចាកចេញ"><Icon name="close" size={22} /></button>
+        <b><Icon name="sentence" size={22} /> <T>{dialogue.title}</T></b>
       </header>
       <main>
         {question < 0 ? (
           <>
             <div className="toggles">
               <button className={showPinyin ? 'on' : ''} onClick={() => { play('tap'); setShowPinyin(!showPinyin); }}>Pinyin</button>
-              <button className={playing >= 0 ? 'on' : ''} onClick={() => (playing >= 0 ? stop() : playFrom(0))}>{playing >= 0 ? '⏹ បញ្ឈប់' : '▶️ ស្ដាប់ទាំងអស់'}</button>
-              <button className={showKhmer ? 'on' : ''} onClick={() => { play('tap'); setShowKhmer(!showKhmer); }}>ខ្មែរ</button>
+              <button className={playing >= 0 ? 'on' : ''} onClick={() => (playing >= 0 ? stop() : playFrom(0))}><T>{playing >= 0 ? '⏹ បញ្ឈប់' : '▶️ ស្ដាប់ទាំងអស់'}</T></button>
+              <button className={showKhmer ? 'on' : ''} onClick={() => { play('tap'); setShowKhmer(!showKhmer); }}><T>ខ្មែរ</T></button>
             </div>
             {dialogue.lines.map((line, i) => (
               <button key={i} className={`bubble who${line.who} ${playing === i ? 'now' : ''}`} onClick={() => { stop(); speak(line.zh); }}>
                 <span className="hanzi line">{line.zh}</span>
                 {showPinyin && <small>{line.py}</small>}
-                {showKhmer && <span>{line.km}</span>}
+                {showKhmer && <span><T>{line.km}</T></span>}
               </button>
             ))}
-            {canSpeak && <p className="hint">ចុចលើប្រយោគ ដើម្បីស្ដាប់</p>}
+            {canSpeak && <p className="hint"><T>ចុចលើប្រយោគ ដើម្បីស្ដាប់</T></p>}
           </>
         ) : (
           <>
-            <h2>{current.q}</h2>
+            <h2><T>{current.q}</T></h2>
             <div className="options">
               {options[question].map((o) => (
                 <button
                   key={o}
-                  className={`option ${picked === o ? (right ? 'on' : 'bad') : ''}`}
+                  className={`option ${picked === o ? (right ? 'good' : 'bad') : right ? 'dim' : ''}`}
                   disabled={right}
                   onClick={() => { setPicked(o); play(o === current.options[0] ? 'right' : 'wrong'); }}
                 >
-                  {o}
+                  <T>{o}</T>
                 </button>
               ))}
             </div>
@@ -85,7 +87,7 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
       </main>
       <footer>
         {question < 0 ? (
-          <button className="btn primary" onClick={() => { stop(); play('next'); setQuestion(0); }}>ឆ្លើយសំណួរ</button>
+          <button className="btn primary" onClick={() => { stop(); play('next'); setQuestion(0); }}><T>ឆ្លើយសំណួរ</T></button>
         ) : (
           <button
             className="btn primary"
@@ -96,7 +98,7 @@ export function DialogueScreen({ dialogue, alreadyRead, onFinish, onExit }: Prop
               setQuestion(question + 1);
             }}
           >
-            បន្ត
+            <T>បន្ត</T>
           </button>
         )}
       </footer>

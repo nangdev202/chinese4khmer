@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Word } from '../data/course';
@@ -9,7 +10,7 @@ export function WriteButton({ word }: { word: Word }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label="សរសេរ">✍️</button>
+      <button onClick={() => setOpen(true)} aria-label="សរសេរ"><Icon name="pen" size={22} /></button>
       {open && createPortal(<Suspense fallback={null}><WriteSheet word={word} onClose={() => setOpen(false)} /></Suspense>, document.body)}
     </>
   );

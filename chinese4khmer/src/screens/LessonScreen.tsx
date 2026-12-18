@@ -1,6 +1,9 @@
+import { Icon } from '../components/Icon';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Mascot } from '../components/Mascot';
 import { WriteButton } from '../components/Write';
+import { sentenceEn, wordEn } from '../data/english';
+import { En, T } from '../lib/english';
 import type { Word } from '../data/course';
 import { buildExercises, drillExercises, shuffle, type Exercise, type Lesson } from '../lib/lesson';
 import { REFILL_COST, type Progress } from '../lib/progress';
@@ -52,7 +55,13 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   // once answered, say the word or sentence, just after the right/wrong effect
   useEffect(() => {
     if (!result || !ex) return;
-    const text = 'word' in ex ? ex.word.zh : 'sentence' in ex ? ex.sentence.tiles.join('') : '';
+    const text = 'word' in ex
+      ? ex.word.zh
+      : 'sentence' in ex
+        ? ex.sentence.tiles.join('')
+        : ex.kind === 'match'
+          ? ex.pairs[0]?.zh ?? ''
+          : '';
     if (!text) return;
     const timer = setTimeout(() => speak(text), 500);
     return () => clearTimeout(timer);
@@ -66,7 +75,13 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
   }, [reward]);
 
   useEffect(() => {
-    if (ex?.kind === 'intro' || (ex?.kind === 'choice' && (ex.mode === 'listen' || ex.mode === 'zh-km'))) speak(ex.word.zh);
+    if (!ex) return;
+    // Every exercise gets an audio prompt, not only listening questions.
+    // This keeps the whole path useful for pronunciation practice.
+    const text = 'word' in ex ? ex.word.zh : 'sentence' in ex ? ex.sentence.tiles.join('') : '';
+    if (!text) return;
+    const timer = window.setTimeout(() => speak(text), 220);
+    return () => window.clearTimeout(timer);
   }, [ex]);
 
   if (reward) {
@@ -74,19 +89,19 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
       <div className="center">
         <Confetti />
         <div className="bounce"><Mascot size={150} /></div>
-        <h1>ល្អណាស់!</h1>
+        <h1><T>ល្អណាស់!</T></h1>
         <div className="stats">
           <div><b>+{reward.xp}</b><span>XP</span></div>
-          <div><b>+{reward.gems}</b><span>ត្បូង</span></div>
-          <div><b>{mistakes}</b><span>កំហុស</span></div>
+          <div><b>+{reward.gems}</b><span><T>ត្បូង</T></span></div>
+          <div><b>{mistakes}</b><span><T>កំហុស</T></span></div>
         </div>
         <div className="recap">
           {lesson.words.slice(0, 8).map((w) => (
-            <button key={w.zh} onClick={() => speak(w.zh)}><span className="hanzi small">{w.zh}</span><small>{w.km}</small></button>
+            <button key={w.zh} onClick={() => speak(w.zh)}><span className="hanzi small">{w.zh}</span><small>{w.km}</small><En text={wordEn(w.zh)} /></button>
           ))}
         </div>
-        {practice && <p>អ្នកទទួលបានបេះដូង ១ ❤️</p>}
-        <button className="btn primary" onClick={onExit}>បន្ត</button>
+        {practice && <p><T>អ្នកទទួលបានបេះដូង ១</T> <Icon name="heart" size={18} /></p>}
+        <button className="btn primary" onClick={onExit}><T>បន្ត</T></button>
       </div>
     );
   }
@@ -95,9 +110,9 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
     return (
       <div className="center">
         <Mascot size={140} mood="sad" />
-        <h2>មិនទាន់ជាប់ទេ</h2>
-        <p>អាចខុសបានត្រឹម {TEST_MAX_MISTAKES} ដង។ រៀនមេរៀនបន្តិចទៀត រួចសាកម្ដងទៀត។</p>
-        <button className="btn primary" onClick={onExit}>ចាកចេញ</button>
+        <h2><T>មិនទាន់ជាប់ទេ</T></h2>
+        <p><T>{`អាចខុសបានត្រឹម ${TEST_MAX_MISTAKES} ដង។ រៀនមេរៀនបន្តិចទៀត រួចសាកម្ដងទៀត។`}</T></p>
+        <button className="btn primary" onClick={onExit}><T>ចាកចេញ</T></button>
       </div>
     );
   }
@@ -106,12 +121,12 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
     return (
       <div className="center">
         <Mascot size={140} mood="sad" />
-        <h2>អស់បេះដូងហើយ</h2>
-        <p>រង់ចាំ ៣០ នាទី សម្រាប់បេះដូង ១ ឬបំពេញវាឥឡូវនេះ។ ការហាត់ក៏ផ្ដល់បេះដូងដែរ។</p>
+        <h2><T>អស់បេះដូងហើយ</T></h2>
+        <p><T>រង់ចាំ ៣០ នាទី សម្រាប់បេះដូង ១ ឬបំពេញវាឥឡូវនេះ។ ការហាត់ក៏ផ្ដល់បេះដូងដែរ។</T></p>
         <button className="btn primary" disabled={progress.gems < REFILL_COST} onClick={() => { play('heart'); onRefill(); }}>
-          បំពេញបេះដូង 💎 {REFILL_COST}
+          <T>បំពេញបេះដូង</T> <Icon name="gem" size={18} /> {REFILL_COST}
         </button>
-        <button className="btn" onClick={onExit}>ចាកចេញ</button>
+        <button className="btn" onClick={onExit}><T>ចាកចេញ</T></button>
       </div>
     );
   }
@@ -150,25 +165,30 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
     if (ex.kind === 'build') grade(tiles.map((i) => ex.bank[i]).join('') === ex.sentence.tiles.join(''));
   };
 
+  /** Colour of an answer: blue while chosen, then green/red once checked, with the correct one shown after a miss. */
+  const mark = (isPicked: boolean, isCorrect: boolean) =>
+    !result ? (isPicked ? 'on' : '') : isCorrect ? 'good' : isPicked ? 'bad' : 'dim';
+
   const total = queue.length;
   const done = ex.kind === 'intro' || ex.kind === 'match' ? step : solved;
 
   return (
     <div className="lesson">
       <header>
-        <button className="close" onClick={onExit} aria-label="ចាកចេញ">✕</button>
+        <button className="close" onClick={onExit} aria-label="ចាកចេញ"><Icon name="close" size={22} /></button>
         <div className="bar"><i style={{ width: `${Math.min(100, (Math.max(done, step) / total) * 100)}%` }} /></div>
-        <span className="hearts">{practice ? '💪' : test ? `🎯 ${Math.max(0, TEST_MAX_MISTAKES - mistakes)}` : `❤️ ${progress.hearts}`}</span>
+        <span className="hearts">{practice ? <Icon name="practice" size={22} /> : test ? <><Icon name="quests" size={20} /> {Math.max(0, TEST_MAX_MISTAKES - mistakes)}</> : <><Icon name="heart" size={20} /> {progress.hearts}</>}</span>
       </header>
 
       <main key={step}>
         {ex.kind === 'intro' && (
           <>
-            <h2>ពាក្យថ្មី</h2>
+            <h2><T>ពាក្យថ្មី</T></h2>
             <div className="card">
               <div className="hanzi big">{ex.word.zh}</div>
               <div className="pinyin">{ex.word.py}</div>
               <div className="meaning">{ex.word.km}</div>
+              <En text={wordEn(ex.word.zh)} />
               <SpeakButtons text={ex.word.zh}><WriteButton word={ex.word} /></SpeakButtons>
             </div>
           </>
@@ -177,10 +197,10 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
         {ex.kind === 'choice' && (
           <>
             <h2>
-              {{ 'zh-km': 'តើពាក្យនេះមានន័យដូចម្ដេច?', 'km-zh': 'ជ្រើសរើសពាក្យចិន', listen: 'ស្ដាប់ រួចជ្រើសរើស', pinyin: 'ជ្រើសរើស Pinyin ត្រឹមត្រូវ', read: 'អានអក្សរចិននេះ' }[ex.mode]}
+              <T>{{ 'zh-km': 'តើពាក្យនេះមានន័យដូចម្ដេច?', 'km-zh': 'ជ្រើសរើសពាក្យចិន', listen: 'ស្ដាប់ រួចជ្រើសរើស', pinyin: 'ជ្រើសរើស Pinyin ត្រឹមត្រូវ', read: 'អានអក្សរចិននេះ' }[ex.mode]}</T>
             </h2>
             <div className="prompt">
-              {ex.mode === 'listen' ? <SpeakButtons text={ex.word.zh} /> : ex.mode === 'km-zh' ? <span className="meaning">{ex.word.km}</span> : (
+              {ex.mode === 'listen' ? <SpeakButtons text={ex.word.zh} /> : ex.mode === 'km-zh' ? <><span className="meaning">{ex.word.km}</span><En text={wordEn(ex.word.zh)} /></> : (
                 <>
                   <span className="hanzi">{ex.word.zh}</span>
                   {ex.mode === 'zh-km' && <span className="pinyin">{ex.word.py}</span>}
@@ -192,7 +212,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
               {ex.options.map((o) => (
                 <button
                   key={o.zh}
-                  className={`option ${picked === o.zh ? 'on' : ''}`}
+                  className={`option ${mark(picked === o.zh, o.zh === ex.word.zh)}`}
                   disabled={!!result}
                   onClick={() => {
                     haptic('tap');
@@ -201,7 +221,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
                     else play('tap');
                   }}
                 >
-                  {ex.mode === 'km-zh' ? <span className="hanzi small">{o.zh}</span> : ex.mode === 'pinyin' ? o.py : o.km}
+                  {ex.mode === 'km-zh' ? <span className="hanzi small">{o.zh}</span> : ex.mode === 'pinyin' ? o.py : <>{o.km}<En text={wordEn(o.zh)} /></>}
                 </button>
               ))}
             </div>
@@ -210,15 +230,16 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
 
         {ex.kind === 'tone' && (
           <>
-            <h2>ជ្រើសរើសសំឡេងត្រឹមត្រូវ</h2>
+            <h2><T>ជ្រើសរើសសំឡេងត្រឹមត្រូវ</T></h2>
             <div className="prompt">
               <span className="hanzi">{ex.word.zh}</span>
               <span className="meaning">{ex.word.km}</span>
+              <En text={wordEn(ex.word.zh)} />
               <SpeakButtons text={ex.word.zh} />
             </div>
             <div className="options">
               {ex.options.map((o) => (
-                <button key={o} className={`option ${picked === o ? 'on' : ''}`} disabled={!!result} onClick={() => { play('tap'); setPicked(o); }}>{o}</button>
+                <button key={o} className={`option ${mark(picked === o, o === ex.word.py)}`} disabled={!!result} onClick={() => { play('tap'); setPicked(o); }}>{o}</button>
               ))}
             </div>
           </>
@@ -226,14 +247,15 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
 
         {ex.kind === 'type' && (
           <>
-            <h2>វាយ Pinyin (មិនបាច់ដាក់សំឡេង)</h2>
+            <h2><T>វាយ Pinyin (មិនបាច់ដាក់សំឡេង)</T></h2>
             <div className="prompt">
               <span className="hanzi">{ex.word.zh}</span>
               <span className="meaning">{ex.word.km}</span>
+              <En text={wordEn(ex.word.zh)} />
               <SpeakButtons text={ex.word.zh} />
             </div>
             <input
-              className="search" value={typed} disabled={!!result} autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              className={`search ${result === 'right' ? 'good' : result === 'wrong' ? 'bad' : ''}`} value={typed} disabled={!!result} autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false}
               placeholder="ឧ. ni hao" aria-label="Pinyin"
               onChange={(e) => setTyped(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && typed.trim() && !result && check()}
@@ -243,7 +265,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
 
         {ex.kind === 'meaning' && (
           <>
-            <h2>ប្រយោគនេះមានន័យដូចម្ដេច?</h2>
+            <h2><T>ប្រយោគនេះមានន័យដូចម្ដេច?</T></h2>
             <div className="prompt">
               <span className="hanzi small">{ex.sentence.tiles.join('')}</span>
               <span className="pinyin">{ex.sentence.py}</span>
@@ -251,7 +273,7 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
             </div>
             <div className="options">
               {ex.options.map((o) => (
-                <button key={o.km} className={`option ${picked === o.km ? 'on' : ''}`} disabled={!!result} onClick={() => { play('tap'); setPicked(o.km); }}>{o.km}</button>
+                <button key={o.km} className={`option ${mark(picked === o.km, o.km === ex.sentence.km)}`} disabled={!!result} onClick={() => { play('tap'); setPicked(o.km); }}>{o.km}<En text={sentenceEn(o.tiles)} /></button>
               ))}
             </div>
           </>
@@ -261,11 +283,11 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
 
         {ex.kind === 'build' && (
           <>
-            <h2>តម្រៀបជាភាសាចិន</h2>
-            <div className="prompt"><span className="meaning">{ex.sentence.km}</span></div>
+            <h2><T>តម្រៀបជាភាសាចិន</T></h2>
+            <div className="prompt"><span className="meaning">{ex.sentence.km}</span><En text={sentenceEn(ex.sentence.tiles)} /></div>
             <div className="answer">
               {tiles.map((i) => (
-                <button key={i} className="tile" disabled={!!result} onClick={() => { play('tap'); setTiles(tiles.filter((t) => t !== i)); }}>{ex.bank[i]}</button>
+                <button key={i} className={`tile ${result === 'right' ? 'good' : result === 'wrong' ? 'bad' : ''}`} disabled={!!result} onClick={() => { play('tap'); setTiles(tiles.filter((t) => t !== i)); }}>{ex.bank[i]}</button>
               ))}
             </div>
             <div className="bank">
@@ -280,20 +302,20 @@ export function LessonScreen({ lesson, mode, progress, onAnswer, onRefill, onFin
       <footer className={result ?? ''}>
         {result && (
           <div className="feedback">
-            <b>{result === 'right' ? 'ត្រឹមត្រូវ! 🎉' : 'មិនទាន់ត្រូវទេ'}</b>
+            <b><T>{result === 'right' ? 'ត្រឹមត្រូវ!' : 'មិនទាន់ត្រូវទេ'}</T></b>
             {('word' in ex || 'sentence' in ex) && (
-              <button className="replay" aria-label="ស្ដាប់ម្ដងទៀត" onClick={() => speak('word' in ex ? ex.word.zh : ex.sentence.tiles.join(''))}>🔊</button>
+              <button className="replay" aria-label="ស្ដាប់ម្ដងទៀត" onClick={() => speak('word' in ex ? ex.word.zh : ex.sentence.tiles.join(''))}><Icon name="sounds" size={22} /></button>
             )}
-            {result === 'right' && combo >= 3 && <span className="combo">🔥 ត្រូវ {combo} ដងជាប់គ្នា!</span>}
-            {result === 'wrong' && 'word' in ex && <span>ចម្លើយ៖ {ex.word.zh} · {ex.word.py} · {ex.word.km}</span>}
-            {result === 'wrong' && ex.kind === 'meaning' && <span>ចម្លើយ៖ {ex.sentence.km}</span>}
+            {result === 'right' && combo >= 3 && <span className="combo"><Icon name="streak" size={18} /> <T>{`ត្រូវ ${combo} ដងជាប់គ្នា!`}</T></span>}
+            {result === 'wrong' && 'word' in ex && <span>ចម្លើយ៖ {ex.word.zh} · {ex.word.py} · {ex.word.km}<En text={`Answer: ${wordEn(ex.word.zh)}`} /></span>}
+            {result === 'wrong' && ex.kind === 'meaning' && <span>ចម្លើយ៖ {ex.sentence.km}<En text={`Answer: ${sentenceEn(ex.sentence.tiles)}`} /></span>}
             {ex.kind === 'build' && <span>{ex.sentence.tiles.join('')} · {ex.sentence.py}</span>}
           </div>
         )}
         {result || ex.kind === 'intro' ? (
-          <button className="btn primary" onClick={next}>បន្ត</button>
+          <button className="btn primary" onClick={next}><T>បន្ត</T></button>
         ) : ex.kind !== 'match' ? (
-          <button className="btn primary" disabled={ex.kind === 'build' ? tiles.length === 0 : ex.kind === 'type' ? !typed.trim() : !picked} onClick={check}>ពិនិត្យ</button>
+          <button className="btn primary" disabled={ex.kind === 'build' ? tiles.length === 0 : ex.kind === 'type' ? !typed.trim() : !picked} onClick={check}><T>ពិនិត្យ</T></button>
         ) : null}
       </footer>
     </div>
@@ -315,8 +337,8 @@ function SpeakButtons({ text, children }: { text: string; children?: ReactNode }
   if (!canSpeak) return null;
   return (
     <div className="speak">
-      <button onClick={() => speak(text)} aria-label="ស្ដាប់">🔊</button>
-      <button onClick={() => speak(text, 0.45)} aria-label="ស្ដាប់យឺតៗ">🐢</button>
+      <button onClick={() => speak(text)} aria-label="ស្ដាប់"><Icon name="sounds" size={26} /></button>
+      <button onClick={() => speak(text, 0.45)} aria-label="ស្ដាប់យឺតៗ"><Icon name="slow" size={26} /></button>
       {children}
     </div>
   );
@@ -327,19 +349,19 @@ function Match({ pairs, onDone }: { pairs: Word[]; onDone: () => void }) {
   const [right] = useState(() => shuffle(pairs));
   const [sel, setSel] = useState<{ side: 'l' | 'r'; zh: string } | null>(null);
   const [matched, setMatched] = useState<string[]>([]);
-  const [bad, setBad] = useState(false);
+  const [bad, setBad] = useState<string[]>([]);
 
   const tap = (side: 'l' | 'r', zh: string) => {
     haptic('tap');
     if (side === 'l') speak(zh);
     else play('tap');
-    setBad(false);
+    setBad([]);
     if (!sel || sel.side === side) return setSel({ side, zh });
     setSel(null);
     if (sel.zh !== zh) {
       haptic('error');
       play('wrong');
-      return setBad(true);
+      return setBad([`${sel.side}:${sel.zh}`, `${side}:${zh}`]);
     }
     const all = [...matched, zh];
     setMatched(all);
@@ -352,11 +374,11 @@ function Match({ pairs, onDone }: { pairs: Word[]; onDone: () => void }) {
       {words.map((x) => (
         <button
           key={x.zh}
-          className={`option ${sel?.side === side && sel.zh === x.zh ? 'on' : ''}`}
+          className={`option ${matched.includes(x.zh) ? 'good' : bad.includes(`${side}:${x.zh}`) ? 'bad' : sel?.side === side && sel.zh === x.zh ? 'on' : ''}`}
           disabled={matched.includes(x.zh)}
           onClick={() => tap(side, x.zh)}
         >
-          {side === 'l' ? <span className="hanzi small">{x.zh}</span> : x.km}
+          {side === 'l' ? <span className="hanzi small">{x.zh}</span> : <>{x.km}<En text={wordEn(x.zh)} /></>}
         </button>
       ))}
     </div>
@@ -364,9 +386,9 @@ function Match({ pairs, onDone }: { pairs: Word[]; onDone: () => void }) {
 
   return (
     <>
-      <h2>ផ្គូផ្គងពាក្យ</h2>
+      <h2><T>ផ្គូផ្គងពាក្យ</T></h2>
       <div className="match">{column('l', left)}{column('r', right)}</div>
-      {bad && <p className="hint">មិនត្រូវគ្នាទេ សាកម្ដងទៀត</p>}
+      {bad.length > 0 && <p className="hint"><T>មិនត្រូវគ្នាទេ សាកម្ដងទៀត</T></p>}
     </>
   );
 }

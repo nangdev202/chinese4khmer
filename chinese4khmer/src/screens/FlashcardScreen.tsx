@@ -1,5 +1,8 @@
+import { Icon } from '../components/Icon';
 import { useEffect, useState } from 'react';
 import { Mascot } from '../components/Mascot';
+import { wordEn } from '../data/english';
+import { En, T } from '../lib/english';
 import type { Word } from '../data/course';
 import { distinct, shuffle } from '../lib/lesson';
 import { play } from '../lib/sound';
@@ -22,10 +25,10 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
     return (
       <div className="center">
         <Mascot size={140} />
-        <h1>ចប់ហើយ!</h1>
-        <p>ចាំបាន {known}/{deck.length} ពាក្យ</p>
-        <p className="hint">ពាក្យដែលមិនទាន់ចាំ ស្ថិតនៅក្នុងការរំលឹកពាក្យខុស។</p>
-        <button className="btn primary" onClick={onExit}>បន្ត</button>
+        <h1><T>ចប់ហើយ!</T></h1>
+        <p><T>{`ចាំបាន ${known}/${deck.length} ពាក្យ`}</T></p>
+        <p className="hint"><T>ពាក្យដែលមិនទាន់ចាំ ស្ថិតនៅក្នុងការរំលឹកពាក្យខុស។</T></p>
+        <button className="btn primary" onClick={onExit}><T>បន្ត</T></button>
       </div>
     );
   }
@@ -41,7 +44,7 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
   return (
     <div className="lesson">
       <header>
-        <button className="close" onClick={onExit} aria-label="ចាកចេញ">✕</button>
+        <button className="close" onClick={onExit} aria-label="ចាកចេញ"><Icon name="close" size={22} /></button>
         <div className="bar"><i style={{ width: `${(index / deck.length) * 100}%` }} /></div>
         <span className="hearts">{index + 1}/{deck.length}</span>
       </header>
@@ -52,14 +55,15 @@ export function FlashcardScreen({ words, onAnswer, onExit }: Props) {
             <>
               <span className="pinyin">{word.py}</span>
               <span className="meaning">{word.km}</span>
+              <En text={wordEn(word.zh)} />
             </>
-          ) : <small>ចុចដើម្បីត្រឡប់</small>}
+          ) : <small><T>ចុចដើម្បីត្រឡប់</T></small>}
         </button>
       </main>
       <footer>
         <div className="sizes">
-          <button className="btn" onClick={() => answer(false)}>🤔 មិនទាន់ចាំ</button>
-          <button className="btn primary" onClick={() => answer(true)}>✅ ចាំហើយ</button>
+          <button className="btn" onClick={() => answer(false)}><T>🤔 មិនទាន់ចាំ</T></button>
+          <button className="btn primary" onClick={() => answer(true)}><T>✅ ចាំហើយ</T></button>
         </div>
       </footer>
     </div>

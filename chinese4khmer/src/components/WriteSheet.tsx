@@ -1,3 +1,6 @@
+import { Icon } from './Icon';
+import { wordEn } from '../data/english';
+import { En, T } from '../lib/english';
 import HanziWriter from 'hanzi-writer';
 import { useEffect, useRef, useState } from 'react';
 import type { Word } from '../data/course';
@@ -27,24 +30,24 @@ export default function WriteSheet({ word, onClose }: { word: Word; onClose: () 
     <div className="sheet" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
-          <span><b>{word.km}</b> <span className="pinyin">{word.py}</span></span>
-          <button className="close" onClick={onClose} aria-label="បិទ">✕</button>
+          <span><b>{word.km}</b> <span className="pinyin">{word.py}</span><En text={wordEn(word.zh)} /></span>
+          <button className="close" onClick={onClose} aria-label="បិទ"><Icon name="close" size={22} /></button>
         </div>
         <div className="chars">
           {chars.map((c, i) => <button key={i} className={`tile ${i === index ? 'on' : ''}`} onClick={() => setIndex(i)}>{c}</button>)}
-          <button className="tile" onClick={() => speak(word.zh)} aria-label="ស្ដាប់">🔊</button>
+          <button className="tile" onClick={() => speak(word.zh)} aria-label="ស្ដាប់"><Icon name="sounds" size={22} /></button>
         </div>
         <div className="grid" ref={box} />
-        <p className="hint">{status}</p>
-        <button className="btn" onClick={() => writer.current?.animateCharacter()}>▶️ មើលលំដាប់គូស</button>
+        <p className="hint"><T>{status}</T></p>
+        <button className="btn" onClick={() => writer.current?.animateCharacter()}><Icon name="play" size={18} /> <T>មើលលំដាប់គូស</T></button>
         <button
           className="btn primary"
           onClick={() => {
             setStatus('គូសតាមលំដាប់ លើប្រអប់');
-            writer.current?.quiz({ onComplete: (s) => setStatus(`ចប់ហើយ! កំហុស ${s.totalMistakes} ដង 🎉`) });
+            writer.current?.quiz({ onComplete: (s) => setStatus(`ចប់ហើយ! កំហុស ${s.totalMistakes} ដង`) });
           }}
         >
-          ✍️ ហាត់សរសេរ
+          <Icon name="pen" size={18} /> <T>ហាត់សរសេរ</T>
         </button>
       </div>
     </div>
