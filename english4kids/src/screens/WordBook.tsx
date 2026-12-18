@@ -26,7 +26,7 @@ export function WordBook({ words }: { words: Word[] }) {
               {mine.map((w) => (
                 <li key={w.en}>
                   <button onClick={() => say(w.en)}>
-                    <Pic pic={w.pic} word={w.en} />
+                    <Pic pic={w.pic} word={w.en} zoom />
                     <b>{w.en}</b>
                     <span>{w.km}</span>
                     <i>🔊</i>

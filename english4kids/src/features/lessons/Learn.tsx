@@ -132,7 +132,7 @@ export function Learn() {
             <Emoji e={unit.icon} />
             <h1>{unit.name}<small>{unit.km}</small></h1>
           </div>
-          <div className="peek">{unit.words.map((w) => <button key={w.en} onClick={() => say(w.en)} aria-label={w.en}><Pic pic={w.pic} word={w.en} /></button>)}</div>
+          <div className="peek">{unit.words.map((w) => <button key={w.en} onClick={() => say(w.en)} aria-label={w.en}><Pic pic={w.pic} word={w.en} zoom /></button>)}</div>
           <p className="hint">{lessonsIn(unit).filter((l) => progress.stars[l.id]).length}/{lessonsIn(unit).length} មេរៀន</p>
           <Path
             color={unit.color}
