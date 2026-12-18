@@ -186,6 +186,7 @@ const LOOKS: Record<string, Look> = {
   snow_penguin_01: ['#3f5d82', '#fafcff', '#3a2a1f'], tiny_panda_01: ['#f5f5f2', '#ffffff', '#3a2a1f'], garden_hedgehog_01: ['#8e6648', '#ecd0a6', '#2a2018'],
   grey_wolf_01: ['#8a94a3', '#e8ecf1', '#d9a21b'], spot_cow_01: ['#f6f6f6', '#ffffff', '#3a2a1f'], pink_pig_01: ['#f6b5c0', '#fbd5db', '#2a2018'],
   cheeky_monkey_01: ['#9a6b43', '#f0d3ae', '#2a2018'], sleepy_koala_01: ['#aab1b9', '#eef1f4', '#2a2018'], lion_cub_01: ['#e8b04a', '#f7dfa8', '#5a3a1a'],
+  tiger_cub_01: ['#f0932b', '#fff1dc', '#6fae3a'], tall_giraffe_01: ['#f0c75a', '#fbeab4', '#3a2a1f'], striped_zebra_01: ['#f4f4f4', '#ffffff', '#2a2018'],
   star_unicorn_01: ['#f7edff', '#ffffff', '#8a5fd0'], bobo_elephant: ['#9ccaf0', '#e3f2fc', '#2f4858'],
 };
 const DARK = '#25282f';
@@ -308,6 +309,19 @@ const snout = (rig: Rig, m: THREE.Material, noseColor: string, o: { r?: number; 
   rig.head.add(put(ell(R * r, 1.05, 0.82, o.len ?? 1.15, m), 0, R * (o.y ?? -0.25), R * (o.z ?? 0.62)));
   rig.head.add(put(ell(R * (o.nose ?? 0.1), 1.25, 0.85, 0.95, gloss(noseColor)), 0, R * (o.y ?? -0.25) + R * 0.1, R * ((o.z ?? 0.62) + r * (o.len ?? 1.15) * 0.92)));
 };
+/** A flat dark mark lying on a round surface at direction `dir` from the centre, `len` long and `w` wide, tilted by `roll`. */
+function band(parent: THREE.Object3D, m: THREE.Material, dir: [number, number, number], radius: number, len: number, w: number, roll = 0) {
+  const d = new THREE.Vector3(...dir).normalize();
+  const o = ell(w, 1, len / w, 0.4, m);
+  o.position.copy(d).multiplyScalar(radius * 0.985);
+  o.lookAt(d.clone().multiplyScalar(radius * 2));
+  o.rotateZ(roll);
+  parent.add(o);
+}
+/** Dark bands wrapped round the body's side (tiger, zebra). */
+function body_stripes(rig: Rig, m: THREE.Material, side: number) {
+  for (let i = 0; i < 4; i++) band(rig.body, m, [side * 0.9, 0.5 - i * 0.28, 0.3 - i * 0.06], 0.7 - i * 0.02, 0.34, 0.07, side * 0.35);
+}
 const headMesh = (rig: Rig) => rig.head.children[0] as THREE.Mesh;
 
 const SPECIES: Record<string, (stage: Stage) => Rig> = {
@@ -764,6 +778,69 @@ const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), 
     snout(rig, cream, '#7a4a3a', { r: 0.3, len: 1.1, y: -0.28, z: 0.62, nose: 0.1 });
     rig.tail = tube([[0, -0.3, -0.5], [0, -0.35, -1.0], [0.05, -0.05, -1.3]], 0.1, 0.07, coat, 20);
     rig.tail.add(put(ell(0.17, 1, 1.4, 1, maneDark), 0.05, 0.05, -1.32));
+    rig.body.add(rig.tail);
+    return rig;
+  },
+  tiger_cub_01() {
+    const { rig, look } = base('tiger_cub_01', { face: { mouth: -0.44, y: 0.1, spread: 0.36 }, pawColor: '#fff1dc' });
+    const coat = fur(look[0]);
+    const black = fur('#22201d', 0.5);
+    const cream = fur(look[1], 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.27, 1, 1, 0.5, coat), put(ell(0.16, 1, 1, 0.4, cream), 0, 0, 0.08));
+      put(g, s * R * 0.66, R * 0.68, -R * 0.04);
+      rig.head.add(part(rig.ears, g, s));
+      for (let i = 0; i < 3; i++) band(rig.head, black, [s * 1, 0.35 - i * 0.3, 0.45 - i * 0.05], R, R * 0.3, R * 0.05, s * (1.2 - i * 0.2));
+      band(rig.head, black, [s * 0.18, 0.95, 0.35], R, R * 0.26, R * 0.05, s * 0.2);
+      body_stripes(rig, black, s);
+    }
+    band(rig.head, black, [0, 0.95, 0.4], R, R * 0.3, R * 0.05);
+    snout(rig, cream, '#e8837a', { r: 0.3, len: 1.05, y: -0.27, z: 0.62, nose: 0.1 });
+    rig.tail = tube([[0, -0.3, -0.5], [0, -0.3, -1.0], [0, 0.1, -1.35]], 0.12, 0.1, coat, 20);
+    rig.tail.add(put(ell(0.12, 1, 1.4, 1, black), 0, 0.12, -1.37));
+    rig.body.add(rig.tail);
+    return rig;
+  },
+  tall_giraffe_01() {
+    const { rig, look } = base('tall_giraffe_01', { headR: 0.64, headY: 2.4, face: { mouth: -0.46, y: 0.08, spread: 0.34 }, pawColor: '#8a5a2a' });
+    const coat = fur(look[0]);
+    const patch = fur('#a8642a', 0.6);
+    const R = rig.headR;
+    rig.body.add(tube([[0, 0.45, 0.05], [0, 1.0, 0.1], [0, 1.6, 0.14]], 0.36, 0.25, coat, 20));
+    for (const [y, z, x, r] of [[0.8, 0.34, 0.14, 0.13], [1.15, 0.3, -0.1, 0.11], [1.45, 0.26, 0.08, 0.09], [0.62, 0.45, -0.2, 0.1]] as const) rig.body.add(put(ell(r, 1, 1, 0.4, patch), x, y, z, -0.1));
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.28, 1, 0.8, 0.4, coat), put(ell(0.16, 1, 0.7, 0.3, skin('#f2b9a3', 0.7)), 0, 0, 0.07));
+      put(g, s * R * 0.9, R * 0.42, -R * 0.05, 0, 0, -s * 0.9);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(mesh(new THREE.CylinderGeometry(0.05, 0.065, R * 0.62, 12), coat), s * R * 0.32, R * 0.98, 0, 0, 0, -s * 0.12), put(ell(0.1, 1, 1, 1, patch), s * R * 0.35, R * 1.3, 0));
+    }
+    rig.head.add(put(ell(R * 0.34, 1.1, 0.9, 1.1, fur('#f6dca0', 0.5)), 0, -R * 0.3, R * 0.62), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), -R * 0.1, -R * 0.14, R * 0.98), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), R * 0.1, -R * 0.14, R * 0.98));
+    for (const [x, y, z, r] of [[0.5, 0.3, 0.05, 0.2], [-0.45, -0.2, 0.15, 0.16], [0.2, 0.55, -0.6, 0.2]] as const) rig.body.add(put(ell(r, 1, 1.1, 0.3, patch), x > 0 ? 0.64 : -0.64, y, z, 0, x > 0 ? Math.PI / 2 : -Math.PI / 2, 0));
+    rig.tail = tube([[0, -0.2, -0.6], [0, -0.5, -0.75], [0, -0.85, -0.75]], 0.05, 0.04, coat, 12);
+    rig.tail.add(put(ell(0.1, 1, 1.5, 1, patch), 0, -0.92, -0.75));
+    rig.body.add(rig.tail);
+    return rig;
+  },
+  striped_zebra_01() {
+    const { rig, look } = base('striped_zebra_01', { face: { mouth: -0.46, y: 0.1, spread: 0.36 }, pawColor: '#2a2a30', legColor: '#f0f0f0' });
+    const coat = fur(look[0], 0.4);
+    const black = fur('#1f2026', 0.5);
+    const grey = skin('#3a3b42', 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const e = ear(rig, s, { x: 0.5, y: 0.78, w: 0.2, h: 0.46, m: coat, inner: black, tilt: 0.22 });
+      void e;
+      for (let i = 0; i < 4; i++) band(rig.head, black, [s * (0.7 + i * 0.05), 0.55 - i * 0.28, 0.55 - i * 0.05], R, R * 0.34, R * 0.05, s * 0.9);
+      band(rig.head, black, [s * 0.15, 0.95, 0.35], R, R * 0.3, R * 0.05, s * 0.2);
+      body_stripes(rig, black, s);
+    }
+    for (let i = 0; i < 5; i++) rig.head.add(put(spike(0.09, 0.26, black, 10), 0, R * (0.9 - i * 0.02), R * (0.28 - i * 0.2), -0.4 - i * 0.1));
+    rig.head.add(put(ell(R * 0.34, 1.1, 0.85, 1.05, grey), 0, -R * 0.3, R * 0.62), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), -R * 0.1, -R * 0.2, R * 0.93), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), R * 0.1, -R * 0.2, R * 0.93));
+    rig.tail = tube([[0, -0.3, -0.5], [0, -0.55, -0.8], [0, -0.9, -0.8]], 0.06, 0.04, coat, 12);
+    rig.tail.add(put(ell(0.12, 1, 1.6, 1, black), 0, -1.0, -0.8));
     rig.body.add(rig.tail);
     return rig;
   },

@@ -40,6 +40,9 @@ export const PETS = [
   { id: 'cheeky_monkey_01', name: 'Coco', species: 'Cheeky Monkey', icon: '🐵', cost: 540, color: '#b4824f' },
   { id: 'sleepy_koala_01', name: 'Kiki', species: 'Sleepy Koala', icon: '🐨', cost: 560, color: '#aab1b9' },
   { id: 'lion_cub_01', name: 'Leo', species: 'Lion Cub', icon: '🦁', cost: 600, color: '#e8b04a' },
+  { id: 'tiger_cub_01', name: 'Tora', species: 'Tiger Cub', icon: '🐯', cost: 640, color: '#f0932b' },
+  { id: 'tall_giraffe_01', name: 'Gigi', species: 'Tall Giraffe', icon: '🦒', cost: 680, color: '#f0c75a' },
+  { id: 'striped_zebra_01', name: 'Zuri', species: 'Striped Zebra', icon: '🦓', cost: 720, color: '#475569' },
 ] as const;
 
 /** Game rounds that earn coins each day; after that they are just for fun. */
