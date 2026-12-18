@@ -39,7 +39,7 @@ function shoot(petId: string, mood: PoseMood, model: THREE.Object3D | null): str
     scene.add(rig.root);
     if (model) swapIn(rig, model);
     pose(rig, mood, mood === 'cheer' ? 0.6 : 1);
-    rig.root.rotation.y = petId === 'bobo_elephant' ? -0.25 : -0.4;
+    rig.root.rotation.y = rig.yaw0 ?? (petId === 'bobo_elephant' ? -0.25 : -0.4);
     renderer.render(scene, camera);
     const url = renderer.domElement.toDataURL('image/png');
     scene.remove(rig.root);

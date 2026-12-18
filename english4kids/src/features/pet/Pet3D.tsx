@@ -81,7 +81,7 @@ export default function Pet3D({ petId, stage, items, mood, size = SIZE }: { petI
           sway = Math.sin(t * 0.6) * 0.3 * (1 - Math.min(1, Math.abs(home - view.yaw)));
         }
       }
-      rig.root.rotation.y = view.yaw + sway;
+      rig.root.rotation.y = view.yaw + sway + (rig.yaw0 ?? 0);
       renderer.render(scene, camera);
       if (!still) frame = requestAnimationFrame(draw);
     };

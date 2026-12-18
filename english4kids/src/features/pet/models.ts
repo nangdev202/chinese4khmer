@@ -34,6 +34,8 @@ export interface Rig {
   yaw0?: number;
   /** height of the cookie at the mouth */
   treatY?: number;
+  /** how big the pet stands compared with the usual (tall animals are made smaller to fit) */
+  size?: number;
 }
 
 /* ---------- materials ---------- */
@@ -68,7 +70,69 @@ function furMap() {
 }
 const lighter = (color: string, by: number) => new THREE.Color(color).lerp(new THREE.Color('#ffffff'), by);
 /** Soft fur: a rough surface with a velvety glow at the edges. */
-const fur = (color: string, bump = 0.7) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.5, sheenColor: lighter(color, 0.35), bumpMap: furMap(), bumpScale: bump });
+const fur = (color: string, bump = 0.7) => {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.5, sheenColor: lighter(color, 0.35), bumpMap: furMap(), bumpScale: bump });
+  m.userData.fur = true;
+  return m;
+};
+
+/** Thousands of tiny strands as a see-through pattern, for the fur shells. */
+let strandTexture: THREE.CanvasTexture | undefined;
+function strandMap() {
+  if (strandTexture) return strandTexture;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(128, 128);
+  for (let i = 0; i < 128 * 128; i++) {
+    const v = Math.pow(Math.random(), 0.7) * 255;
+    img.data.set([v, v, v, 255], i * 4);
+  }
+  g.putImageData(img, 0, 0);
+  strandTexture = new THREE.CanvasTexture(c);
+  strandTexture.wrapS = strandTexture.wrapT = THREE.RepeatWrapping;
+  strandTexture.repeat.set(10, 10);
+  return strandTexture;
+}
+const shellCache = new WeakMap<THREE.Material, THREE.Material[]>();
+const SHELLS = 5;
+/** Real-looking fur: a few see-through layers wrapped round each furry shape, each a little bigger than the last, so strands stand up from the skin. */
+function furShells(rig: Rig) {
+  const todo: THREE.Mesh[] = [];
+  rig.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !(m.material as THREE.Material).userData?.fur) return;
+    m.geometry.computeBoundingSphere();
+    const k = Math.max(m.scale.x, m.scale.y, m.scale.z);
+    if (m.geometry.boundingSphere!.radius * k >= 0.2) todo.push(m);
+  });
+  for (const m of todo) {
+    const base = m.material as THREE.MeshPhysicalMaterial;
+    let layers = shellCache.get(base);
+    if (!layers) {
+      layers = [];
+      for (let i = 0; i < SHELLS; i++) {
+        const t = (i + 1) / SHELLS;
+        const sm = new THREE.MeshStandardMaterial({ color: base.color.clone().multiplyScalar(0.62 + 0.38 * t), roughness: 1, alphaMap: strandMap(), alphaTest: 0.1 + 0.72 * t * t });
+        const off = (0.045 * t).toFixed(4);
+        // push the layer out by `off` measured in the real world, however much the shape is stretched
+        sm.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vec3 sc = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+transformed += normalize(normal / sc) / sc * ${off};`);
+        };
+        sm.customProgramCacheKey = () => 'shell' + off;
+        layers.push(sm);
+      }
+      shellCache.set(base, layers);
+    }
+    for (const sm of layers) {
+      const shell = new THREE.Mesh(m.geometry, sm);
+      shell.receiveShadow = true;
+      m.add(shell);
+    }
+  }
+}
 /** Smooth skin or feathers. */
 const skin = (color: string, rough = 0.55) => new THREE.MeshPhysicalMaterial({ color, roughness: rough, sheen: 0.15, sheenColor: lighter(color, 0.3) });
 /** Wet and shiny: eyes, noses and beaks. */
@@ -323,11 +387,558 @@ function band(parent: THREE.Object3D, m: THREE.Material, dir: [number, number, n
   o.rotateZ(roll);
   parent.add(o);
 }
-/** Dark bands wrapped round the body's side (tiger, zebra). */
-function body_stripes(rig: Rig, m: THREE.Material, side: number) {
-  for (let i = 0; i < 4; i++) band(rig.body, m, [side * 0.9, 0.5 - i * 0.28, 0.3 - i * 0.06], 0.7 - i * 0.02, 0.34, 0.07, side * 0.35);
-}
 const headMesh = (rig: Rig) => rig.head.children[0] as THREE.Mesh;
+
+
+/* ---------- realistic four-legged build ---------- */
+
+/** A limb from point a to point b that thins from r0 to r1, with round joints. */
+function limb(a: [number, number, number], b: [number, number, number], r0: number, r1: number, m: THREE.Material) {
+  const A = new THREE.Vector3(...a);
+  const B = new THREE.Vector3(...b);
+  const out = new THREE.Group();
+  const cyl = mesh(new THREE.CylinderGeometry(r0, r1, A.distanceTo(B), 20, 1), m);
+  cyl.position.copy(A).add(B).multiplyScalar(0.5);
+  cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), A.clone().sub(B).normalize());
+  out.add(cyl, put(ell(r0, 1, 1, 1, m), ...a), put(ell(r1, 1, 1, 1, m), ...b));
+  return out;
+}
+/** A flat mark lying on an ellipsoid with radii `rad`, at height y and length z, facing outward on `side`. */
+function decal(parent: THREE.Object3D, rad: [number, number, number], m: THREE.Material, side: number, y: number, z: number, w: number, h: number, roll = 0) {
+  const [rx, ry, rz] = rad;
+  const k = Math.sqrt(Math.max(0.02, 1 - (y / ry) ** 2 - (z / rz) ** 2));
+  const x = side * rx * k;
+  const n = new THREE.Vector3(x / (rx * rx), y / (ry * ry), z / (rz * rz)).normalize();
+  // a copy without fur layers, floating just above the fur, so the mark is not buried
+  const flat = (m as THREE.MeshPhysicalMaterial).clone();
+  flat.userData = {};
+  const o = ell(w, 1, h / w, 0.3, flat);
+  o.position.set(x, y, z).addScaledVector(n, 0.04);
+  o.lookAt(o.position.clone().add(n));
+  o.rotateZ(roll);
+  parent.add(o);
+}
+
+interface Quad { hs?: number; len?: number; girth?: number; bodyY?: number; headUp?: number; headFwd?: number; neckR?: number; face?: Parameters<typeof face>[2]; legColor?: string; pawColor?: string; legR?: number; foreScale?: number; hind?: number; belly?: boolean; bib?: boolean; bed?: number }
+interface Q { rig: Rig; look: Look; coat: THREE.Material; bellyM: THREE.Material; legM: THREE.Material; pawM: THREE.Material; len: number; girth: number; bodyY: number; headUp: number; headFwd: number; rad: [number, number, number]; tail: [number, number, number]; hs: number }
+
+/**
+ * An animal that stands on four legs: a long body, a neck and a smaller head (the head keeps the same
+ * drawing as before, just scaled down, so the ears, snouts and manes still fit). Seen turned a little, so the side shows.
+ */
+function quad(petId: string, o: Quad = {}): Q {
+  const look = LOOKS[petId] ?? LOOKS.baby_dragon_01!;
+  const [bodyColor, bellyColor, iris] = look;
+  const R = 0.84;
+  const hs = o.hs ?? 0.72;
+  const len = o.len ?? 0.95;
+  const g = o.girth ?? 1;
+  const bodyY = o.bodyY ?? 1.12;
+  const headUp = o.headUp ?? 0.55;
+  const headFwd = o.headFwd ?? len * 1.02;
+  const rig: Rig = {
+    root: new THREE.Group(), body: new THREE.Group(), head: new THREE.Group(), headY: bodyY + headUp, bodyY, headR: R, eyeY: 0, ears: [], wings: [], arms: [],
+    eyes: new THREE.Group(), shut: new THREE.Group(), smile: new THREE.Group(), frown: new THREE.Group(), open: new THREE.Group(),
+    hearts: new THREE.Group(), bed: new THREE.Group(), treat: new THREE.Group(), ball: new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24)),
+    yaw0: 0.9,
+  };
+  rig.ball.castShadow = true;
+  rig.root.add(rig.body, rig.head, rig.bed, rig.treat, rig.ball);
+  props(rig);
+  rig.bed.scale.set(1.15, 1, o.bed ?? 1.45);
+  rig.treatY = bodyY + headUp - 0.2;
+  rig.treat.position.set(0, rig.treatY, headFwd + 0.62);
+  rig.ball.position.set(1.15, 0.3, headFwd + 0.2);
+
+  const coat = fur(bodyColor);
+  const bellyM = fur(bellyColor, 0.5);
+  const legM = o.legColor ? fur(o.legColor) : coat;
+  const pawM = o.pawColor ? fur(o.pawColor) : legM;
+  const rad: [number, number, number] = [0.5 * g, 0.5 * g, len];
+
+  rig.body.position.y = bodyY;
+  rig.body.add(
+    ell(1, rad[0], rad[1], rad[2], coat),
+    put(ell(0.52 * g, 1, 1.04, 1.05, coat), 0, 0.02, len * 0.5),
+    put(ell(0.5 * g, 1.02, 1.02, 1.1, coat), 0, 0.03, -len * 0.5),
+  );
+  if (o.belly !== false) rig.body.add(put(ell(1, 0.4 * g, 0.3, len * 0.85, bellyM), 0, -0.3, 0.02));
+  if (o.bib !== false && o.belly !== false) rig.body.add(put(ell(0.3 * g, 1, 1.25, 0.7, bellyM), 0, 0.02, len * 0.72));
+  // the neck rises from the shoulders to the head
+  rig.body.add(tube([[0, 0.12, len * 0.38], [0, headUp * 0.55, headFwd * 0.82], [0, headUp - 0.04, headFwd - 0.12]], (o.neckR ?? 0.44) * g, R * hs * 0.82, coat, 16));
+
+  const drop = bodyY - 0.15;
+  const lr = o.legR ?? 0.15;
+  const fs = o.foreScale ?? 1;
+  for (const s of [-1, 1]) {
+    // front leg: hangs from the shoulder and swings when the pet waves
+    const a = new THREE.Group();
+    a.add(limb([0, 0, 0], [0, -(drop - 0.09), 0.01], lr * 1.25 * fs, lr * 0.82 * fs, legM));
+    a.add(put(ell(lr * 1.18, 1, 0.62, 1.4, pawM), 0, -drop + 0.07, 0.07));
+    toes(a, 0, -drop + 0.05, 0.2, lr * 0.32, pawM);
+    a.position.set(s * 0.33 * g, -0.15, len * 0.5);
+    rig.body.add(part(rig.arms, a, s));
+    // hind leg: thigh, then the lower leg bending back at the hock
+    const h = o.hind ?? 1;
+    const hz = -len * 0.5;
+    rig.body.add(put(ell(0.32 * h, 0.9, 1.25, 1.2, legM), s * 0.38 * g, -0.08, hz));
+    rig.body.add(limb([s * 0.37 * g, -0.32, hz - 0.02], [s * 0.34 * g, -bodyY + 0.42, hz - 0.2], lr * 1.05, lr * 0.8, legM));
+    rig.body.add(limb([s * 0.34 * g, -bodyY + 0.42, hz - 0.2], [s * 0.34 * g, -bodyY + 0.1, hz - 0.08], lr * 0.8, lr * 0.85, legM));
+    const f = new THREE.Group();
+    f.add(ell(lr * 1.18, 1, 0.62, 1.5, pawM));
+    toes(f, 0, -0.01, 0.22, lr * 0.32, pawM);
+    rig.body.add(put(f, s * 0.34 * g, -bodyY + 0.07, hz + 0.02));
+  }
+
+  rig.head.position.set(0, bodyY + headUp, headFwd);
+  rig.head.scale.setScalar(hs);
+  rig.head.add(mesh(new THREE.SphereGeometry(R, 48, 36), coat));
+  face(rig, iris, o.face);
+  return { rig, look, coat, bellyM, legM, pawM, len, girth: g, bodyY, headUp, headFwd, rad, tail: [0, 0.14, -len * 0.92], hs };
+}
+/** Hangs a tail from the rump: a tube along `pts`, plus anything in `tip`. */
+function tailOf(q: Q, pts: [number, number, number][], r0: number, r1: number, m: THREE.Material, tip?: THREE.Object3D, segs = 28) {
+  const t = new THREE.Group();
+  t.add(tube(pts, r0, r1, m, segs));
+  if (tip) t.add(tip);
+  t.position.set(...q.tail);
+  q.rig.tail = t;
+  q.rig.body.add(t);
+  return t;
+}
+/** Dark rings round a leg (zebra, tiger). */
+function legRings(q: Q, m: THREE.Material, n: number, r: number) {
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < n; i++) {
+      const y = -q.bodyY + 0.3 + i * (q.bodyY - 0.7) / n;
+      for (const z of [-q.len * 0.5 - 0.18, q.len * 0.5]) {
+        const ring = mesh(new THREE.TorusGeometry(r, r * 0.22, 8, 20), m);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(s * 0.34 * q.girth, y + (z > 0 ? 0.15 : 0), z);
+        q.rig.body.add(ring);
+      }
+    }
+  }
+}
+/** Pointed ears and a ruff are head things; this puts spines on the back of the body. */
+function spines(q: Q, dark: THREE.Material, tip: THREE.Material, n: number) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const [rx, ry, rz] = q.rad;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996;
+    const y = 0.15 + (i / n) * 0.85;
+    const ring = Math.sqrt(1 - y * y);
+    const dir = new THREE.Vector3(Math.cos(a) * ring, y, Math.sin(a) * ring);
+    if (dir.z > 0.55) continue;
+    const p = new THREE.Vector3(dir.x * rx, dir.y * ry, dir.z * rz);
+    const nrm = new THREE.Vector3(dir.x / rx, dir.y / ry, dir.z / rz).normalize().add(new THREE.Vector3(0, 0, -0.25)).normalize();
+    const sp = new THREE.Group();
+    sp.add(spike(0.06, 0.34, dark, 8), put(spike(0.03, 0.12, tip, 8), 0, 0.22, 0));
+    sp.position.copy(p.multiplyScalar(0.96));
+    sp.quaternion.setFromUnitVectors(up, nrm);
+    q.rig.body.add(sp);
+  }
+}
+
+const QUAD: Record<string, (stage: Stage) => Rig> = {
+  forest_fox_01() {
+    const q = quad('forest_fox_01', { len: 0.88, girth: 0.84, bodyY: 1.08, headUp: 0.5, hs: 0.62, legR: 0.12, face: { mouth: -0.38, y: 0.12, spread: 0.4, slit: true }, legColor: '#33261f', pawColor: '#241a16', neckR: 0.38 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const white = fur('#ffffff', 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      ear(rig, s, { x: 0.5, y: 0.7, w: 0.25, h: 0.58, m: fur('#33261f'), inner: white, tilt: 0.22 });
+      rig.head.add(put(ell(R * 0.3, 1, 0.75, 0.6, white), s * R * 0.55, -R * 0.22, R * 0.45, 0, s * 0.7, s * 0.25));
+    }
+    snout(rig, white, DARK, { r: 0.3, len: 1.4, y: -0.28, z: 0.62 });
+    rig.head.add(put(ell(R * 0.3, 1, 0.6, 0.8, coat), 0, -R * 0.02, R * 0.7));
+    tailOf(q, [[0, 0, 0], [0, 0.04, -0.5], [0, 0.0, -1.0], [0, -0.15, -1.45]], 0.16, 0.3, coat, put(ell(0.29, 1, 1, 1.3, white), 0, -0.15, -1.55), 24);
+    rig.size = 0.9;
+    return rig;
+  },
+  moon_cat_01() {
+    const q = quad('moon_cat_01', { len: 0.84, girth: 0.78, bodyY: 1.0, headUp: 0.5, hs: 0.64, legR: 0.11, face: { mouth: -0.4, y: 0.1, spread: 0.4, slit: true }, neckR: 0.36 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const stripe = fur('#4d4a63');
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      ear(rig, s, { x: 0.5, y: 0.7, w: 0.3, h: 0.5, m: coat, inner: skin('#f5a9c6'), tilt: 0.25, seg: 4, yaw: 0.2 });
+      whiskers(rig, s, s * R * 0.3, -R * 0.27, R * 0.74);
+      rig.head.add(put(ell(R * 0.2, 1, 0.8, 0.7, fur(look[1], 0.4)), s * R * 0.16, -R * 0.3, R * 0.7));
+      for (let i = 0; i < 4; i++) decal(q.rig.body, q.rad, stripe, s, 0.28 - i * 0.05, 0.5 - i * 0.3, 0.05, 0.28, s * 0.2);
+    }
+    for (const x of [-0.14, 0, 0.14]) rig.head.add(put(ell(R * 0.035, 1, 3.5 - Math.abs(x) * 6, 0.4, stripe), x * R, R * 0.66, R * 0.55, -0.9));
+    rig.head.add(put(ell(R * 0.075, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.15, R * 0.93));
+    const t = tailOf(q, [[0, 0, 0], [0, 0.05, -0.55], [0, 0.35, -0.95], [0, 0.8, -0.95]], 0.1, 0.08, coat);
+    for (const [y, z] of [[0.1, -0.7], [0.38, -0.95], [0.62, -0.95]] as const) t.add(put(mesh(new THREE.TorusGeometry(0.1, 0.035, 8, 16), stripe), 0, y, z, Math.PI / 2 + (y > 0.3 ? 0.3 : 0)));
+    rig.size = 0.92;
+    return rig;
+  },
+  happy_dog_01() {
+    const q = quad('happy_dog_01', { len: 0.92, girth: 0.9, bodyY: 1.05, headUp: 0.52, hs: 0.66, legR: 0.14, face: { mouth: -0.4, spread: 0.38 }, neckR: 0.42 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const brown = fur('#7c4d2a');
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      const flap = ell(0.24, 1, 2.0, 0.5, brown);
+      flap.position.y = -0.3;
+      g.add(flap);
+      put(g, s * R * 0.84, R * 0.4, -R * 0.05, 0, 0, s * 0.38);
+      rig.head.add(part(rig.ears, g, s));
+    }
+    snout(rig, fur(look[1], 0.5), DARK, { r: 0.34, len: 1.3, y: -0.26, z: 0.6, nose: 0.12 });
+    rig.head.add(put(ell(R * 0.2, 1, 1.15, 0.5, brown), -R * 0.34, R * 0.14, R * 0.7, 0, -0.3, 0.2));
+    rig.tongue = put(ell(R * 0.1, 1, 1.5, 0.35, skin('#ee7b8c', 0.4)), 0, -R * 0.5, R * 0.78, 0.3);
+    rig.head.add(rig.tongue);
+    const collar = mesh(new THREE.TorusGeometry(0.4, 0.05, 12, 36), skin('#d94b4b', 0.5));
+    collar.position.set(0, q.headUp * 0.62, q.headFwd * 0.72);
+    collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, q.headUp * 0.9, q.headFwd * 0.55).normalize());
+    rig.body.add(collar);
+    tailOf(q, [[0, 0, 0], [0, 0.12, -0.35], [0, 0.45, -0.55]], 0.1, 0.06, coat);
+    rig.size = 0.98;
+    return rig;
+  },
+  sky_bunny_01() {
+    const q = quad('sky_bunny_01', { len: 0.72, girth: 0.86, bodyY: 0.86, headUp: 0.45, hs: 0.72, legR: 0.12, hind: 1.45, foreScale: 0.9, face: { mouth: -0.36, y: 0.1 }, neckR: 0.4, bed: 1.1 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(put(ell(0.2, 1, 2.6, 0.5, coat), 0, 0.6, 0), put(ell(0.12, 1, 2.2, 0.4, skin('#f6a7c3', 0.7)), 0, 0.6, 0.06));
+      put(g, s * 0.3, R * 0.8, -R * 0.05, 0.05, 0, -s * 0.18);
+      rig.head.add(part(rig.ears, g, s));
+      whiskers(rig, s, s * R * 0.12, -R * 0.2, R * 0.74, 0.5);
+    }
+    rig.head.add(put(ell(R * 0.34, 1.1, 0.75, 0.9, fur('#ffffff', 0.5)), 0, -R * 0.3, R * 0.58), put(ell(R * 0.065, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.14, R * 0.85));
+    rig.head.add(put(mesh(new THREE.BoxGeometry(0.075, 0.1, 0.018), skin('#ffffff')), 0, -R * 0.44, R * 0.78));
+    tailOf(q, [[0, 0, 0], [0, 0.03, -0.1]], 0.2, 0.22, fur('#ffffff', 1), undefined, 4);
+    return rig;
+  },
+  pocket_hamster_01() {
+    const q = quad('pocket_hamster_01', { len: 0.62, girth: 1.0, bodyY: 0.74, headUp: 0.36, hs: 0.86, legR: 0.1, face: { mouth: -0.32, spread: 0.3 }, neckR: 0.5, bed: 0.9 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.2, 1, 1, 0.5, coat), put(ell(0.12, 1, 1, 0.4, skin('#f6a7a0', 0.7)), 0, 0, 0.06));
+      put(g, s * R * 0.62, R * 0.7, -R * 0.05, 0, 0, 0);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(ell(R * 0.34, 1, 0.9, 0.85, fur(look[1], 0.6)), s * R * 0.58, -R * 0.26, R * 0.42, 0, s * 0.3, 0));
+      decal(rig.body, q.rad, fur('#b97a4a'), s, 0.2, 0.1, 0.22, 0.4, s * 0.3);
+    }
+    rig.head.add(put(ell(R * 0.2, 1, 0.55, 0.4, fur('#b97a4a')), 0, R * 0.66, R * 0.5, -0.4), put(ell(R * 0.06, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.1, R * 0.9));
+    rig.head.add(put(mesh(new THREE.BoxGeometry(0.09, 0.11, 0.02), skin('#ffffff')), 0, -R * 0.4, R * 0.85));
+    tailOf(q, [[0, 0, 0], [0, 0, -0.06]], 0.09, 0.09, fur('#f2b8a8'), undefined, 4);
+    return rig;
+  },
+  ocean_otter_01() {
+    const q = quad('ocean_otter_01', { len: 1.12, girth: 0.76, bodyY: 0.82, headUp: 0.42, hs: 0.66, legR: 0.11, face: { mouth: -0.34, spread: 0.36 }, neckR: 0.4, bed: 1.6 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const cream = fur(look[1], 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.14, 1, 1, 0.6, coat));
+      put(g, s * R * 0.66, R * 0.5, -R * 0.05);
+      rig.head.add(part(rig.ears, g, s));
+      whiskers(rig, s, s * R * 0.22, -R * 0.26, R * 0.8, 0.45);
+    }
+    rig.head.add(put(ell(R * 0.42, 1.15, 0.78, 0.9, cream), 0, -R * 0.28, R * 0.55), put(ell(R * 0.1, 1.35, 0.85, 0.9, gloss(DARK)), 0, -R * 0.12, R * 0.92));
+    tailOf(q, [[0, 0, 0], [0, -0.04, -0.6], [0, -0.1, -1.15], [0, -0.05, -1.55]], 0.26, 0.05, coat, undefined, 24);
+    rig.size = 0.82;
+    return rig;
+  },
+  tiny_panda_01() {
+    const q = quad('tiny_panda_01', { len: 0.84, girth: 1.12, bodyY: 1.0, headUp: 0.42, hs: 0.74, legR: 0.18, legColor: DARK, pawColor: DARK, face: { mouth: -0.36, cheeks: false, spread: 0.36 }, neckR: 0.55, belly: false, hind: 1.1 });
+    const { rig } = q;
+    const black = fur(DARK);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.26, 1, 1, 0.55, black));
+      put(g, s * R * 0.62, R * 0.62, -R * 0.05);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(ell(R * 0.2, 0.9, 1.3, 0.3, fur(DARK, 0.4)), s * R * 0.36, R * 0.08, R * 0.7, 0, s * 0.45, s * 0.4));
+      for (const z of [q.len * 0.5, q.len * 0.28]) decal(rig.body, q.rad, black, s, 0.0, z, 0.3, 0.75, 0);
+    }
+    rig.body.add(put(ell(1, 0.56 * q.girth, 0.34, 0.2, black), 0, 0.3, q.len * 0.5));
+    rig.head.add(put(ell(R * 0.3, 1.1, 0.8, 1, fur('#ffffff', 0.4)), 0, -R * 0.26, R * 0.62), put(ell(R * 0.1, 1.3, 0.85, 0.9, gloss(DARK)), 0, -R * 0.14, R * 0.9));
+    tailOf(q, [[0, 0, 0], [0, 0, -0.08]], 0.14, 0.14, black, undefined, 4);
+    return rig;
+  },
+  garden_hedgehog_01() {
+    const q = quad('garden_hedgehog_01', { len: 0.68, girth: 0.95, bodyY: 0.72, headUp: 0.28, headFwd: 0.78, hs: 0.74, legR: 0.09, face: { mouth: -0.34, y: 0.14 }, neckR: 0.5, bed: 0.9 });
+    const { rig, look } = q;
+    const pale = fur(look[1], 0.5);
+    const R = rig.headR;
+    headMesh(rig).material = pale;
+    const dark = skin('#5e4030', 0.8);
+    const tip = skin('#d9b78a', 0.8);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(R * 1.03, 36, 20, 0, Math.PI * 2, 0, Math.PI / 2.3), fur(look[0]));
+    cap.rotation.x = -0.5;
+    cap.castShadow = true;
+    rig.head.add(cap);
+    snout(rig, pale, DARK, { r: 0.28, len: 1.5, y: -0.25, z: 0.55, nose: 0.1 });
+    for (const s of [-1, 1]) rig.head.add(part(rig.ears, put(ell(0.14, 1, 1, 0.5, pale), s * R * 0.7, R * 0.42, R * 0.05), s));
+    spines(q, dark, tip, 190);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 1.1 - Math.PI * 0.55;
+      const dir = new THREE.Vector3(Math.sin(a) * 0.9, 0.55 + Math.cos(a) * 0.4, -0.4).normalize();
+      const sp = spike(0.06, 0.34, dark, 8);
+      sp.position.copy(dir.clone().multiplyScalar(R * 0.98));
+      sp.quaternion.setFromUnitVectors(up, dir);
+      rig.head.add(sp);
+    }
+    return rig;
+  },
+  grey_wolf_01() {
+    const q = quad('grey_wolf_01', { len: 1.0, girth: 0.88, bodyY: 1.18, headUp: 0.52, hs: 0.66, legR: 0.13, face: { mouth: -0.4, y: 0.1, spread: 0.4, slit: true }, legColor: '#5d6673', pawColor: '#454c57', neckR: 0.42 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const light = fur('#e6e9ee', 0.5);
+    const dark = fur('#586170');
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      ear(rig, s, { x: 0.5, y: 0.72, w: 0.26, h: 0.62, m: dark, inner: light, tilt: 0.2 });
+      for (let i = 0; i < 3; i++) rig.head.add(put(spike(0.12, 0.26, light), s * R * 0.8, -R * (0.12 + i * 0.12), R * (0.12 - i * 0.06), 0, -s * 0.9, -s * (1.5 + i * 0.2)));
+    }
+    snout(rig, light, DARK, { r: 0.36, len: 1.9, y: -0.3, z: 0.56, nose: 0.12 });
+    rig.head.add(put(ell(R * 0.3, 1, 0.8, 0.5, dark), 0, R * 0.45, R * 0.72, -0.5));
+    rig.body.add(put(ell(0.45, 1, 0.5, 1.1, dark), 0, 0.38, 0.1, 0.05));
+    tailOf(q, [[0, 0, 0], [0, -0.05, -0.5], [0, -0.3, -0.95], [0, -0.7, -1.1]], 0.16, 0.26, coat, put(ell(0.25, 1, 1.2, 1.1, dark), 0, -0.78, -1.12), 24);
+    rig.size = 1.08;
+    return rig;
+  },
+  spot_cow_01() {
+    const q = quad('spot_cow_01', { len: 1.05, girth: 1.08, bodyY: 1.02, headUp: 0.32, hs: 0.72, legR: 0.15, pawColor: '#3a3a3f', face: { mouth: -0.46, y: 0.1, spread: 0.4 }, neckR: 0.5 });
+    const { rig, look } = q;
+    const coat = fur(look[0], 0.5);
+    const patch = fur('#2f3138', 0.6);
+    const pinkM = skin('#f5b3b0', 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.3, 1, 0.5, 0.2, coat), put(ell(0.2, 1, 0.45, 0.18, pinkM), 0, 0, 0.08));
+      put(g, s * R * 0.92, R * 0.34, -R * 0.06, 0, 0, -s * 0.15);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(spike(0.07, 0.3, skin('#f1e4c3', 0.5)), s * R * 0.4, R * 0.82, 0, 0, 0, -s * 0.35));
+      rig.head.add(put(ell(R * 0.04, 1, 1.4, 0.6, gloss(DARK)), s * R * 0.12, -R * 0.26, R * 0.98));
+    }
+    rig.head.add(put(ell(R * 0.4, 1.15, 0.8, 0.9, pinkM), 0, -R * 0.3, R * 0.58), put(ell(R * 0.3, 1, 1.1, 0.25, patch), -R * 0.4, R * 0.32, R * 0.7, 0, 0.5, 0.3));
+    decal(rig.body, q.rad, patch, 1, 0.1, 0.3, 0.3, 0.4, 0.4);
+    decal(rig.body, q.rad, patch, 1, -0.12, -0.5, 0.26, 0.36, -0.3);
+    decal(rig.body, q.rad, patch, -1, 0.2, -0.25, 0.34, 0.3, 0.2);
+    decal(rig.body, q.rad, patch, -1, -0.05, 0.55, 0.22, 0.34, 0.5);
+    rig.body.add(put(ell(0.4, 1.1, 0.3, 0.9, patch), 0.1, 0.46, -0.1, 0, 0.3));
+    const bell = new THREE.Group();
+    bell.add(put(mesh(new THREE.TorusGeometry(0.4, 0.05, 12, 36), skin('#d94b4b', 0.5)), 0, 0, 0), put(ell(0.1, 1, 1.1, 1, new THREE.MeshStandardMaterial({ color: '#ffd24a', metalness: 0.8, roughness: 0.25 })), 0, -0.4, 0.04));
+    bell.position.set(0, q.headUp * 0.7, q.headFwd * 0.7);
+    bell.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.3, 1).normalize());
+    rig.body.add(bell);
+    tailOf(q, [[0, 0, 0], [0, -0.2, -0.12], [0, -0.7, -0.14]], 0.05, 0.035, coat, put(ell(0.1, 1, 1.7, 1, patch), 0, -0.78, -0.14), 12);
+    return rig;
+  },
+  pink_pig_01() {
+    const q = quad('pink_pig_01', { len: 0.88, girth: 1.08, bodyY: 0.88, headUp: 0.3, hs: 0.76, legR: 0.13, legColor: '#f08fa1', pawColor: '#e87f94', face: { mouth: -0.56, y: 0.14, spread: 0.4 }, neckR: 0.55, bed: 1.2 });
+    const { rig, look } = q;
+    const coat = fur(look[0], 0.3);
+    const deep = skin('#f29aab', 0.45);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.36, 1, 1.1, 0.26, coat), put(ell(0.24, 1, 0.9, 0.2, deep), 0, -0.02, 0.07));
+      put(g, s * R * 0.66, R * 0.78, R * 0.1, 0.55, s * 0.5, -s * 0.85);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(ell(R * 0.09, 1, 1.5, 0.6, gloss('#9b4a5a')), s * R * 0.09, -R * 0.2, R * 1.065));
+    }
+    const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), deep);
+    disc.rotation.x = Math.PI / 2;
+    disc.position.set(0, -R * 0.2, R * 0.95);
+    rig.head.add(disc);
+    const curl: [number, number, number][] = [];
+    for (let i = 0; i < 16; i++) curl.push([Math.sin(i * 0.8) * (0.07 + i * 0.004), Math.cos(i * 0.8) * (0.07 + i * 0.004), -i * 0.012]);
+    tailOf(q, curl, 0.04, 0.025, deep, undefined, 40);
+    return rig;
+  },
+  cheeky_monkey_01() {
+    const q = quad('cheeky_monkey_01', { len: 0.8, girth: 0.82, bodyY: 1.12, headUp: 0.62, hs: 0.68, legR: 0.11, foreScale: 1.0, pawColor: '#6e4c30', face: { mouth: -0.5, y: 0.1, spread: 0.32 }, neckR: 0.4 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const tan = fur(look[1], 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.28, 1, 1, 0.5, coat), put(ell(0.19, 1, 1, 0.4, tan), 0, 0, 0.08));
+      put(g, s * R * 0.96, R * 0.02, -R * 0.05);
+      rig.head.add(part(rig.ears, g, s));
+    }
+    rig.head.add(put(ell(R * 0.66, 1, 0.82, 0.4, tan), 0, -R * 0.08, R * 0.68), put(ell(R * 0.3, 1.15, 0.8, 0.8, tan), 0, -R * 0.34, R * 0.8), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), -R * 0.07, -R * 0.2, R * 0.97), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), R * 0.07, -R * 0.2, R * 0.97));
+    rig.head.add(put(ell(R * 0.3, 1.3, 0.55, 0.6, fur('#7d5231')), 0, R * 0.9, R * 0.18, -0.4));
+    tailOf(q, [[0, 0, 0], [0, -0.2, -0.5], [0.0, -0.1, -1.0], [0.3, 0.25, -1.1], [0.45, 0.55, -0.85]], 0.09, 0.06, coat, undefined, 40);
+    rig.size = 0.94;
+    return rig;
+  },
+  sleepy_koala_01() {
+    const q = quad('sleepy_koala_01', { len: 0.74, girth: 1.0, bodyY: 0.92, headUp: 0.42, hs: 0.95, legR: 0.12, face: { mouth: -0.52, y: 0.08, spread: 0.3, eye: 0.1 }, neckR: 0.5 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const fluff = fur('#f4f6f8', 0.8);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.4, 1, 1, 0.45, coat), put(ell(0.28, 1, 1, 0.4, fluff), 0, 0, 0.1));
+      put(g, s * R * 0.72, R * 0.58, -R * 0.02);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(ell(R * 0.24, 1, 0.9, 0.5, fluff), s * R * 0.62, -R * 0.22, R * 0.5, 0, s * 0.5));
+    }
+    rig.head.add(put(ell(R * 0.16, 1, 1.4, 0.8, gloss('#23262c')), 0, -R * 0.04, R * 0.93), put(ell(R * 0.3, 1.1, 0.8, 0.9, fur('#c9ced4', 0.5)), 0, -R * 0.3, R * 0.6));
+    tailOf(q, [[0, 0, 0], [0, 0, -0.06]], 0.16, 0.16, fluff, undefined, 4);
+    return rig;
+  },
+  lion_cub_01() {
+    const q = quad('lion_cub_01', { len: 0.95, girth: 0.92, bodyY: 1.05, headUp: 0.5, hs: 0.66, legR: 0.14, pawColor: '#f7dfa8', face: { mouth: -0.42, y: 0.1, spread: 0.36 }, neckR: 0.42 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const mane = fur('#b8742a', 0.9);
+    const maneDark = fur('#8e5420', 0.9);
+    const cream = fur(look[1], 0.5);
+    const R = rig.headR;
+    rig.head.add(put(ell(R * 1.16, 1, 1.1, 0.5, mane), 0, 0, -R * 0.3));
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const t = spike(0.2, 0.36, i % 2 ? mane : maneDark, 12);
+      t.position.set(Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98, -R * 0.2);
+      t.rotation.z = a - Math.PI / 2;
+      rig.head.add(t);
+    }
+    rig.body.add(put(ell(0.5, 1, 0.75, 0.75, mane), 0, 0.12, q.len * 0.6));
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.2, 1, 1, 0.5, coat), put(ell(0.12, 1, 1, 0.4, skin('#f2b9a3', 0.7)), 0, 0, 0.06));
+      put(g, s * R * 0.58, R * 0.72, R * 0.05);
+      rig.head.add(part(rig.ears, g, s));
+      whiskers(rig, s, s * R * 0.2, -R * 0.3, R * 0.8, 0.4);
+    }
+    snout(rig, cream, '#7a4a3a', { r: 0.3, len: 1.1, y: -0.28, z: 0.62, nose: 0.1 });
+    tailOf(q, [[0, 0, 0], [0, -0.1, -0.5], [0, 0.05, -1.0]], 0.1, 0.07, coat, put(ell(0.17, 1, 1.5, 1, maneDark), 0, 0.05, -1.05), 20);
+    rig.size = 0.94;
+    return rig;
+  },
+  tiger_cub_01() {
+    const q = quad('tiger_cub_01', { len: 0.98, girth: 0.92, bodyY: 1.04, headUp: 0.46, hs: 0.66, legR: 0.14, pawColor: '#fff1dc', face: { mouth: -0.44, y: 0.1, spread: 0.36, slit: true }, neckR: 0.42 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const black = fur('#22201d', 0.5);
+    const cream = fur(look[1], 0.5);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.27, 1, 1, 0.5, coat), put(ell(0.16, 1, 1, 0.4, cream), 0, 0, 0.08));
+      put(g, s * R * 0.66, R * 0.68, -R * 0.04);
+      rig.head.add(part(rig.ears, g, s));
+      for (let i = 0; i < 3; i++) band(rig.head, black, [s * 1, 0.35 - i * 0.3, 0.45 - i * 0.05], R, R * 0.3, R * 0.05, s * (1.2 - i * 0.2));
+      band(rig.head, black, [s * 0.18, 0.95, 0.35], R, R * 0.26, R * 0.05, s * 0.2);
+      for (let i = 0; i < 7; i++) decal(rig.body, q.rad, black, s, 0.3 - (i % 2) * 0.22, 0.75 - i * 0.26, 0.05, 0.34 + (i % 2) * 0.12, s * 0.12);
+    }
+    for (let i = 0; i < 6; i++) rig.body.add(put(ell(0.07, 1, 0.45, 0.2, black), 0, 0.5 * Math.sqrt(1 - ((0.75 - i * 0.28) / 0.98) ** 2) - 0.04, 0.75 - i * 0.28));
+    band(rig.head, black, [0, 0.95, 0.4], R, R * 0.3, R * 0.05);
+    snout(rig, cream, '#e8837a', { r: 0.3, len: 1.05, y: -0.27, z: 0.62, nose: 0.1 });
+    legRings(q, black, 1, 0.13);
+    const t = tailOf(q, [[0, 0, 0], [0, -0.05, -0.5], [0, 0.1, -1.0]], 0.11, 0.1, coat, put(ell(0.12, 1, 1.4, 1, black), 0, 0.12, -1.05), 20);
+    for (const z of [-0.4, -0.7]) t.add(put(mesh(new THREE.TorusGeometry(0.115, 0.03, 8, 16), black), 0, -0.04 + (z < -0.5 ? 0.05 : 0), z, Math.PI / 2 - 0.1));
+    rig.size = 0.94;
+    return rig;
+  },
+  tall_giraffe_01() {
+    const q = quad('tall_giraffe_01', { len: 0.82, girth: 0.86, bodyY: 1.5, headUp: 1.28, headFwd: 0.95, hs: 0.5, legR: 0.11, pawColor: '#5a3a22', face: { mouth: -0.46, y: 0.08, spread: 0.34 }, neckR: 0.3, hind: 0.8, bed: 1.3 });
+    const { rig, look } = q;
+    const coat = fur(look[0]);
+    const patch = fur('#a8642a', 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      const g = new THREE.Group();
+      g.add(ell(0.28, 1, 0.8, 0.4, coat), put(ell(0.16, 1, 0.7, 0.3, skin('#f2b9a3', 0.7)), 0, 0, 0.07));
+      put(g, s * R * 0.9, R * 0.42, -R * 0.05, 0, 0, -s * 0.9);
+      rig.head.add(part(rig.ears, g, s));
+      rig.head.add(put(mesh(new THREE.CylinderGeometry(0.05, 0.065, R * 0.62, 12), coat), s * R * 0.32, R * 0.98, 0, 0, 0, -s * 0.12), put(ell(0.1, 1, 1, 1, patch), s * R * 0.35, R * 1.3, 0));
+    }
+    rig.head.add(put(ell(R * 0.34, 1.1, 0.9, 1.1, fur('#f6dca0', 0.5)), 0, -R * 0.3, R * 0.62), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), -R * 0.1, -R * 0.14, R * 0.98), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), R * 0.1, -R * 0.14, R * 0.98));
+    for (const [x, y, z, r] of [[1, 0.1, 0.3, 0.14], [1, -0.1, -0.4, 0.12], [-1, 0.2, -0.1, 0.15], [-1, -0.05, 0.45, 0.11], [1, 0.3, -0.1, 0.1]] as const) decal(rig.body, q.rad, patch, x, y, z, r, r * 1.1, 0.3);
+    // patches climbing the neck
+    for (const [t, x, r] of [[0.2, 0.2, 0.09], [0.4, -0.2, 0.1], [0.55, 0.18, 0.08], [0.72, -0.17, 0.08], [0.35, 0.2, 0.06]] as const) {
+      const y = 0.12 + (q.headUp - 0.16) * t;
+      const z = q.len * 0.38 + (q.headFwd - 0.12 - q.len * 0.38) * t * t;
+      rig.body.add(put(ell(r, 1, 1.1, 0.35, patch), x, y, z + 0.04, 0, x > 0 ? 0.5 : -0.5));
+    }
+    for (let i = 0; i < 7; i++) rig.body.add(put(spike(0.07, 0.16, fur('#7b4a1f'), 8), 0, 0.14 + i * 0.17 + 0.2, q.len * 0.34 - 0.2 + i * 0.07 * i * 0.2, -0.6));
+    tailOf(q, [[0, 0, 0], [0, -0.2, -0.12], [0, -0.75, -0.14]], 0.05, 0.035, coat, put(ell(0.1, 1, 1.5, 1, patch), 0, -0.83, -0.14), 12);
+    rig.size = 0.78;
+    return rig;
+  },
+  striped_zebra_01() {
+    const q = quad('striped_zebra_01', { len: 1.0, girth: 0.9, bodyY: 1.32, headUp: 0.85, hs: 0.6, legR: 0.1, legColor: '#f0f0f0', pawColor: '#25252a', face: { mouth: -0.46, y: 0.1, spread: 0.36 }, neckR: 0.36, hind: 1.05, bed: 1.5 });
+    const { rig, look } = q;
+    const coat = fur(look[0], 0.4);
+    const black = fur('#1f2026', 0.5);
+    const grey = skin('#3a3b42', 0.6);
+    const R = rig.headR;
+    for (const s of [-1, 1]) {
+      ear(rig, s, { x: 0.5, y: 0.78, w: 0.2, h: 0.46, m: coat, inner: black, tilt: 0.22 });
+      for (let i = 0; i < 4; i++) band(rig.head, black, [s * (0.7 + i * 0.05), 0.55 - i * 0.28, 0.55 - i * 0.05], R, R * 0.34, R * 0.05, s * 0.9);
+      band(rig.head, black, [s * 0.15, 0.95, 0.35], R, R * 0.3, R * 0.05, s * 0.2);
+      for (let i = 0; i < 12; i++) for (const y of [0.3, -0.12]) decal(rig.body, q.rad, black, s, y, 0.88 - i * 0.16, 0.045, 0.36, s * (0.45 - i * 0.07));
+    }
+    for (let i = 0; i < 5; i++) rig.head.add(put(spike(0.09, 0.26, black, 10), 0, R * (0.9 - i * 0.02), R * (0.28 - i * 0.2), -0.4 - i * 0.1));
+    rig.head.add(put(ell(R * 0.3, 1.1, 0.85, 2.5, grey), 0, -R * 0.32, R * 0.7), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), -R * 0.1, -R * 0.26, R * 1.42), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), R * 0.1, -R * 0.26, R * 1.42));
+    
+    legRings(q, black, 3, 0.115);
+    tailOf(q, [[0, 0, 0], [0, -0.2, -0.12], [0, -0.7, -0.16]], 0.05, 0.04, coat, put(ell(0.1, 1, 2.0, 1, black), 0, -0.82, -0.16), 12);
+    rig.size = 0.98;
+    return rig;
+  },
+  star_unicorn_01() {
+    const q = quad('star_unicorn_01', { len: 1.0, girth: 0.9, bodyY: 1.3, headUp: 0.82, hs: 0.6, legR: 0.1, legColor: '#fff6ff', pawColor: '#ffd76a', face: { mouth: -0.34 }, neckR: 0.36, bed: 1.5 });
+    const { rig } = q;
+    const R = rig.headR;
+    const manes = ['#c58cf0', '#f58fc8', '#7fd0f5'].map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.45, sheen: 1, sheenColor: lighter(c, 0.6), iridescence: 0.5 }));
+    const gold = new THREE.MeshStandardMaterial({ color: '#ffcf4a', metalness: 0.7, roughness: 0.28 });
+    const ring = new THREE.MeshStandardMaterial({ color: '#ff9f1c', metalness: 0.6, roughness: 0.3 });
+    const horn = new THREE.Group();
+    horn.add(spike(0.12, 0.68, gold, 32));
+    for (let i = 0; i < 5; i++) horn.add(put(mesh(new THREE.TorusGeometry(0.105 - i * 0.017, 0.016, 8, 24), ring), 0, 0.1 + i * 0.12, 0, Math.PI / 2 + 0.3 * (i % 2 ? -1 : 1)));
+    rig.head.add(put(horn, 0, R * 0.93, R * 0.28, 0.3));
+    for (const s of [-1, 1]) ear(rig, s, { x: 0.5, y: 0.7, w: 0.13, h: 0.4, m: skin('#fff3ff'), inner: skin('#f6b6d8'), tilt: 0.35 });
+    snout(rig, skin('#fff3ff', 0.6), '#d98aa8', { r: 0.3, len: 2.5, y: -0.32, z: 0.66, nose: 0.07 });
+    for (let i = 0; i < 6; i++) {
+      const lock = tube([[0, 0, 0], [-0.12, -0.2, -0.05], [-0.04, -0.48, -0.1 - i * 0.02]], 0.12, 0.06, manes[i % 3]!);
+      lock.position.set(-R * 0.55 + i * 0.03, R * 0.55 - i * 0.2, -R * 0.45);
+      rig.head.add(lock);
+    }
+    const fringe = tube([[0, 0, 0], [0.05, -0.2, 0.14], [0.2, -0.36, 0.2]], 0.2, 0.08, manes[1]!);
+    fringe.position.set(-0.08, R * 0.82, R * 0.4);
+    rig.head.add(fringe);
+    // the mane runs down the neck
+    for (let i = 0; i < 7; i++) {
+      const t = i / 6;
+      const y = 0.55 + t * (q.headUp - 0.5) * 0.9 - 0.2;
+      const z = q.len * 0.3 + (q.headFwd - 0.45 - q.len * 0.3) * t;
+      const lock = tube([[0, 0, 0], [-0.05, -0.18, -0.12], [-0.02, -0.4, -0.2]], 0.11, 0.05, manes[i % 3]!, 10);
+      lock.position.set(0, y + 0.18, z - 0.05);
+      rig.body.add(lock);
+    }
+    tailOf(q, [[0, 0, 0], [0, -0.1, -0.35], [0.1, -0.45, -0.5], [0.0, -0.95, -0.5]], 0.17, 0.08, manes[0]!, tube([[0.04, 0, 0], [0.14, -0.3, -0.35], [0.26, -0.7, -0.4]], 0.12, 0.06, manes[1]!));
+    rig.size = 0.98;
+    return rig;
+  },
+};
 
 const SPECIES: Record<string, (stage: Stage) => Rig> = {
   /** Bobo, the baby elephant who guides the lessons (not one of the pets). */
@@ -350,7 +961,7 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     return rig;
   },
   baby_dragon_01(stage) {
-    const { rig, look, bellyM } = base('baby_dragon_01', { face: { mouth: -0.34 } });
+    const { rig, look, bellyM } = base('baby_dragon_01', { headR: 0.72, headY: 1.5, face: { mouth: -0.34 } });
     const scale = skin(look[0], 0.4);
     const orange = skin('#f2a64d', 0.5);
     const R = rig.headR;
@@ -380,121 +991,8 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     for (let i = 0; i < 5; i++) rig.body.add(put(ell(0.62 - i * 0.03, 1, 0.055, 0.2, bellyM), 0, 0.5 - i * 0.2, 0.28));
     return rig;
   },
-  forest_fox_01() {
-    const { rig, look } = base('forest_fox_01', { face: { mouth: -0.38, y: 0.12, spread: 0.4 }, legColor: '#3a2a28', pawColor: '#3a2a28', bellyScale: [0.7, 0.85, 0.5] });
-    const coat = fur(look[0]);
-    const white = fur('#ffffff', 0.5);
-        const R = rig.headR;
-    for (const s of [-1, 1]) {
-      ear(rig, s, { x: 0.5, y: 0.7, w: 0.25, h: 0.58, m: fur('#c25f22'), inner: white, tilt: 0.22 });
-      rig.head.add(put(ell(R * 0.3, 1, 0.75, 0.6, white), s * R * 0.55, -R * 0.22, R * 0.45, 0, s * 0.7, s * 0.25));
-    }
-    snout(rig, white, DARK, { r: 0.3, len: 1.3, y: -0.28, z: 0.62 });
-    rig.head.add(put(ell(R * 0.3, 1, 0.6, 0.8, coat), 0, -R * 0.02, R * 0.7));
-    rig.tail = new THREE.Group();
-    rig.tail.add(tube([[0, 0, 0], [0, 0.1, -0.5], [0.05, 0.45, -1.0], [0, 0.85, -1.1]], 0.2, 0.34, coat), put(ell(0.33, 1, 1.1, 1.1, white), 0, 0.86, -1.1));
-    rig.tail.position.set(0, -0.35, -0.45);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  moon_cat_01() {
-    const { rig, look } = base('moon_cat_01', { face: { mouth: -0.4, y: 0.1, spread: 0.4 } });
-    const coat = fur(look[0]);
-    const stripe = fur('#5d54a0');
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      ear(rig, s, { x: 0.5, y: 0.7, w: 0.3, h: 0.5, m: coat, inner: skin('#f5a9c6'), tilt: 0.25, seg: 4, yaw: 0.2 });
-      whiskers(rig, s, s * R * 0.3, -R * 0.27, R * 0.74);
-      rig.head.add(put(ell(R * 0.2, 1, 0.8, 0.7, fur(look[1], 0.4)), s * R * 0.16, -R * 0.3, R * 0.7));
-    }
-    for (const x of [-0.14, 0, 0.14]) rig.head.add(put(ell(R * 0.035, 1, 3.5 - Math.abs(x) * 6, 0.4, stripe), x * R, R * 0.66, R * 0.55, -0.9));
-    rig.head.add(put(ell(R * 0.075, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.15, R * 0.93));
-    rig.tail = tube([[0, -0.4, -0.45], [0, -0.3, -0.95], [0, 0.1, -1.2], [0.05, 0.6, -1.05]], 0.14, 0.1, coat);
-    for (const y of [-0.3, 0.1, 0.4]) rig.tail.add(put(mesh(new THREE.TorusGeometry(0.13, 0.04, 8, 16), stripe), 0, y, -1.0 - (y > 0 ? 0.1 : 0), Math.PI / 2));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  happy_dog_01() {
-    const { rig, look } = base('happy_dog_01', { face: { mouth: -0.4, spread: 0.38 } });
-    const coat = fur(look[0]);
-    const brown = fur('#7c4d2a');
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      const flap = ell(0.24, 1, 2.0, 0.5, brown);
-      flap.position.y = -0.3;
-      g.add(flap);
-      put(g, s * R * 0.84, R * 0.4, -R * 0.05, 0, 0, s * 0.38);
-      rig.head.add(part(rig.ears, g, s));
-    }
-    snout(rig, fur(look[1], 0.5), DARK, { r: 0.34, len: 1.25, y: -0.26, z: 0.6, nose: 0.12 });
-    rig.head.add(put(ell(R * 0.2, 1, 1.15, 0.5, brown), -R * 0.34, R * 0.14, R * 0.7, 0, -0.3, 0.2));
-    rig.tongue = put(ell(R * 0.1, 1, 1.5, 0.35, skin('#ee7b8c', 0.4)), 0, -R * 0.5, R * 0.78, 0.3);
-    rig.head.add(rig.tongue);
-    rig.body.add(put(mesh(new THREE.TorusGeometry(0.46, 0.06, 12, 36), skin('#d94b4b', 0.5)), 0, 0.88, 0.06, Math.PI / 2 - 0.2));
-    rig.body.add(put(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.025, 20), new THREE.MeshStandardMaterial({ color: '#ffd24a', metalness: 0.8, roughness: 0.25 })), 0, 0.72, 0.5, Math.PI / 2 - 0.2));
-    rig.tail = tube([[0, -0.2, -0.55], [0, 0.05, -0.85], [0, 0.4, -0.9]], 0.1, 0.07, coat);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  sky_bunny_01() {
-    const { rig, look } = base('sky_bunny_01', { headR: 0.78, face: { mouth: -0.36, y: 0.1 } });
-    const coat = fur(look[0]);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(put(ell(0.2, 1, 2.6, 0.5, coat), 0, 0.6, 0), put(ell(0.12, 1, 2.2, 0.4, skin('#f6a7c3', 0.7)), 0, 0.6, 0.06));
-      put(g, s * 0.3, R * 0.8, -R * 0.05, 0.05, 0, -s * 0.18);
-      rig.head.add(part(rig.ears, g, s));
-      whiskers(rig, s, s * R * 0.12, -R * 0.2, R * 0.74, 0.5);
-    }
-    rig.head.add(put(ell(R * 0.34, 1.1, 0.75, 0.9, fur('#ffffff', 0.5)), 0, -R * 0.3, R * 0.58), put(ell(R * 0.065, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.14, R * 0.85));
-    rig.head.add(put(mesh(new THREE.BoxGeometry(0.075, 0.1, 0.018), skin('#ffffff')), 0, -R * 0.44, R * 0.78));
-    rig.tail = new THREE.Group();
-    rig.tail.add(ell(0.26, 1, 1, 1, fur('#ffffff', 1)));
-    rig.tail.position.set(0, -0.15, -0.66);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  pocket_hamster_01() {
-    const { rig, look } = base('pocket_hamster_01', { headR: 0.9, bodyR: 0.74, face: { mouth: -0.32, spread: 0.3 } });
-    const coat = fur(look[0]);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.2, 1, 1, 0.5, coat), put(ell(0.12, 1, 1, 0.4, skin('#f6a7a0', 0.7)), 0, 0, 0.06));
-      put(g, s * R * 0.62, R * 0.7, -R * 0.05, 0, 0, 0);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(ell(R * 0.34, 1, 0.9, 0.85, fur(look[1], 0.6)), s * R * 0.58, -R * 0.26, R * 0.42, 0, s * 0.3, 0));
-    }
-    rig.head.add(put(ell(R * 0.2, 1, 0.55, 0.4, fur('#b97a4a')), 0, R * 0.66, R * 0.5, -0.4), put(ell(R * 0.06, 1.3, 0.8, 0.9, gloss('#f08aa8')), 0, -R * 0.1, R * 0.9));
-    rig.head.add(put(mesh(new THREE.BoxGeometry(0.09, 0.11, 0.02), skin('#ffffff')), 0, -R * 0.4, R * 0.85));
-    rig.body.add(put(ell(0.22, 1, 3.2, 0.3, fur('#b97a4a')), 0, 0.2, -0.62, -0.1));
-    rig.tail = ell(0.1, 1, 1, 1, fur('#f2b8a8'));
-    rig.tail.position.set(0, -0.3, -0.72);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  ocean_otter_01() {
-    const { rig, look } = base('ocean_otter_01', { bodyR: 0.66, bodyH: 0.84, taper: 0.1, face: { mouth: -0.34, spread: 0.36 } });
-    const coat = fur(look[0]);
-    const cream = fur(look[1], 0.6);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.14, 1, 1, 0.6, coat));
-      put(g, s * R * 0.66, R * 0.5, -R * 0.05);
-      rig.head.add(part(rig.ears, g, s));
-      whiskers(rig, s, s * R * 0.22, -R * 0.26, R * 0.8, 0.45);
-    }
-    rig.head.add(put(ell(R * 0.42, 1.15, 0.78, 0.9, cream), 0, -R * 0.28, R * 0.55), put(ell(R * 0.1, 1.35, 0.85, 0.9, gloss(DARK)), 0, -R * 0.12, R * 0.92));
-    rig.body.add(put(ell(0.5, 0.8, 0.9, 0.5, cream), 0, 0.05, 0.4));
-    rig.tail = tube([[0, -0.45, -0.5], [0, -0.55, -1.0], [0.05, -0.4, -1.5]], 0.24, 0.06, coat);
-    rig.body.add(rig.tail);
-    return rig;
-  },
   tiny_turtle_01() {
-    const { rig, look } = base('tiny_turtle_01', { headR: 0.62, headY: 1.2, headZ: 0.62, bodyR: 0.7, bodyH: 0.62, bodyY: 0.62, belly: false, arms: false, face: { mouth: -0.3, spread: 0.36 }, footLen: 0.8 });
+    const { rig, look } = base('tiny_turtle_01', { headR: 0.52, headY: 1.12, headZ: 0.7, bodyR: 0.7, bodyH: 0.62, bodyY: 0.62, belly: false, arms: false, face: { mouth: -0.3, spread: 0.36 }, footLen: 0.8 });
     const body = skin(look[0], 0.6);
     const plate = skin('#7bc26d', 0.35);
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), skin('#4f9d5b', 0.4));
@@ -528,7 +1026,7 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     return rig;
   },
   sun_parrot_01() {
-    const { rig, look } = base('sun_parrot_01', { headR: 0.7, bodyR: 0.62, bodyH: 0.86, headY: 1.72, arms: false, face: { spread: 0.44, y: 0.12, mouth: -0.45, cheeks: false } });
+    const { rig, look } = base('sun_parrot_01', { headR: 0.6, bodyR: 0.62, bodyH: 0.9, headY: 1.74, arms: false, face: { spread: 0.44, y: 0.12, mouth: -0.45, cheeks: false } });
     const red = skin('#ef5f4f', 0.45);
     const blue = skin('#3d8fd1', 0.45);
     const R = rig.headR;
@@ -555,7 +1053,7 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     return rig;
   },
   snow_penguin_01() {
-    const { rig, look } = base('snow_penguin_01', { bodyR: 0.76, bodyH: 0.84, taper: 0.06, arms: false, pawColor: '#f59e42', legColor: '#f59e42', bellyScale: [0.8, 0.9, 0.5], face: { spread: 0.36, y: 0.1, mouth: -0.4, cheeks: false } });
+    const { rig, look } = base('snow_penguin_01', { headR: 0.6, headY: 1.62, bodyR: 0.74, bodyH: 0.95, taper: 0.06, arms: false, pawColor: '#f59e42', legColor: '#f59e42', bellyScale: [0.8, 0.9, 0.5], face: { spread: 0.36, y: 0.1, mouth: -0.4, cheeks: false } });
     const coat = skin(look[0], 0.5);
     const white = skin('#ffffff', 0.5);
     const R = rig.headR;
@@ -571,344 +1069,69 @@ const SPECIES: Record<string, (stage: Stage) => Rig> = {
     rig.body.add(rig.tail);
     return rig;
   },
-  tiny_panda_01() {
-    const { rig } = base('tiny_panda_01', { legColor: DARK, pawColor: DARK, face: { mouth: -0.36, cheeks: false, spread: 0.36 } });
-    const black = fur(DARK);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.26, 1, 1, 0.55, black));
-      put(g, s * R * 0.62, R * 0.62, -R * 0.05);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(ell(R * 0.2, 0.9, 1.3, 0.3, fur(DARK, 0.4)), s * R * 0.36, R * 0.08, R * 0.7, 0, s * 0.45, s * 0.4));
-    }
-    rig.head.add(put(ell(R * 0.3, 1.1, 0.8, 1, fur('#ffffff', 0.4)), 0, -R * 0.26, R * 0.62), put(ell(R * 0.1, 1.3, 0.85, 0.9, gloss(DARK)), 0, -R * 0.14, R * 0.9));
-    rig.body.add(put(mesh(new THREE.TorusGeometry(0.62, 0.14, 14, 40, Math.PI * 1.15), black), 0, 0.5, 0, Math.PI / 2 + 0.2, 0, Math.PI * 1.43));
-    rig.tail = ell(0.14, 1, 1, 1, black);
-    rig.tail.position.set(0, -0.3, -0.68);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  garden_hedgehog_01() {
-    const { rig, look } = base('garden_hedgehog_01', { headR: 0.72, headY: 1.5, headZ: 0.14, face: { mouth: -0.34, y: 0.14 }, bellyScale: [0.8, 0.8, 0.5] });
-    const pale = fur(look[1], 0.5);
-    const R = rig.headR;
-    headMesh(rig).material = pale;
-    const dark = skin('#5e4030', 0.8);
-    const tip = skin('#d9b78a', 0.8);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(R * 1.03, 36, 20, 0, Math.PI * 2, 0, Math.PI / 2.3), fur(look[0]));
-    cap.rotation.x = -0.5;
-    cap.castShadow = true;
-    rig.head.add(cap);
-    snout(rig, pale, DARK, { r: 0.28, len: 1.4, y: -0.25, z: 0.55, nose: 0.1 });
-    for (const s of [-1, 1]) rig.head.add(part(rig.ears, put(ell(0.14, 1, 1, 0.5, pale), s * R * 0.7, R * 0.42, R * 0.05), s));
-    const up = new THREE.Vector3(0, 1, 0);
-    const N = 150;
-    for (let i = 0; i < N; i++) {
-      const y = 1 - (i / (N - 1)) * 1.6;
-      const ring = Math.sqrt(Math.max(0, 1 - y * y));
-      const a = i * 2.39996;
-      const dir = new THREE.Vector3(Math.cos(a) * ring, y, Math.sin(a) * ring);
-      if ((dir.z > 0.3 && dir.y < 0.55) || (Math.abs(dir.x) > 0.75 && dir.z > -0.1)) continue;
-      const sp = new THREE.Group();
-      sp.add(spike(0.07, 0.38, dark, 8), put(spike(0.035, 0.13, tip, 8), 0, 0.25, 0));
-      sp.position.copy(dir.clone().multiplyScalar(0.74));
-      sp.quaternion.setFromUnitVectors(up, dir.clone().add(new THREE.Vector3(0, 0, -0.15)).normalize());
-      rig.body.add(sp);
-    }
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 1.1 - Math.PI * 0.55;
-      const dir = new THREE.Vector3(Math.sin(a) * 0.9, 0.55 + Math.cos(a) * 0.4, -0.4).normalize();
-      const sp = spike(0.06, 0.34, dark, 8);
-      sp.position.copy(dir.clone().multiplyScalar(R * 0.98));
-      sp.quaternion.setFromUnitVectors(up, dir);
-      rig.head.add(sp);
-    }
-    return rig;
-  },
-  star_unicorn_01() {
-    const { rig } = base('star_unicorn_01', { face: { mouth: -0.34 }, legColor: '#fff6ff', pawColor: '#ffd76a', footLen: 0.9 });
-    const R = rig.headR;
-    const manes = ['#c58cf0', '#f58fc8', '#7fd0f5'].map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.45, sheen: 1, sheenColor: lighter(c, 0.6), iridescence: 0.5 }));
-    const gold = new THREE.MeshStandardMaterial({ color: '#ffcf4a', metalness: 0.7, roughness: 0.28 });
-    const ring = new THREE.MeshStandardMaterial({ color: '#ff9f1c', metalness: 0.6, roughness: 0.3 });
-    const horn = new THREE.Group();
-    horn.add(spike(0.12, 0.68, gold, 32));
-    for (let i = 0; i < 5; i++) horn.add(put(mesh(new THREE.TorusGeometry(0.105 - i * 0.017, 0.016, 8, 24), ring), 0, 0.1 + i * 0.12, 0, Math.PI / 2 + 0.3 * (i % 2 ? -1 : 1)));
-    rig.head.add(put(horn, 0, R * 0.93, R * 0.28, 0.3));
-    for (const s of [-1, 1]) ear(rig, s, { x: 0.5, y: 0.7, w: 0.13, h: 0.4, m: skin('#fff3ff'), inner: skin('#f6b6d8'), tilt: 0.35 });
-    for (let i = 0; i < 6; i++) {
-      const lock = tube([[0, 0, 0], [-0.12, -0.2, -0.05], [-0.04, -0.48, -0.1 - i * 0.02]], 0.12, 0.06, manes[i % 3]!);
-      lock.position.set(-R * 0.55 + i * 0.03, R * 0.55 - i * 0.2, -R * 0.45);
-      rig.head.add(lock);
-    }
-    const fringe = tube([[0, 0, 0], [0.05, -0.2, 0.14], [0.2, -0.36, 0.2]], 0.2, 0.08, manes[1]!);
-    fringe.position.set(-0.08, R * 0.82, R * 0.4);
-    rig.head.add(fringe);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        const side = tube([[0, 0, 0], [s * 0.08, -0.25, 0.02], [s * 0.04, -0.55, 0.05]], 0.13, 0.06, manes[(i + 1) % 3]!);
-        side.position.set(s * R * (0.74 - i * 0.04), R * (0.5 - i * 0.22), -R * 0.05);
-        rig.head.add(side);
-      }
-    }
-    rig.tail = new THREE.Group();
-    rig.tail.add(tube([[0, 0, 0], [0, -0.25, -0.35], [0.15, -0.6, -0.5], [0.05, -0.95, -0.45]], 0.2, 0.08, manes[0]!), tube([[0.05, 0, 0], [0.15, -0.3, -0.4], [0.28, -0.6, -0.4]], 0.14, 0.06, manes[1]!));
-    rig.tail.position.set(0, -0.1, -0.55);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  grey_wolf_01() {
-    const { rig, look } = base('grey_wolf_01', { face: { mouth: -0.4, y: 0.1, spread: 0.4 }, legColor: '#5d6673', pawColor: '#4a525e', bellyScale: [0.7, 0.85, 0.5] });
-    const coat = fur(look[0]);
-    const light = fur('#e6e9ee', 0.5);
-    const dark = fur('#586170');
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      ear(rig, s, { x: 0.5, y: 0.72, w: 0.26, h: 0.62, m: dark, inner: light, tilt: 0.2 });
-      for (let i = 0; i < 3; i++) rig.head.add(put(spike(0.12, 0.26, light), s * R * 0.8, -R * (0.12 + i * 0.12), R * (0.12 - i * 0.06), 0, -s * 0.9, -s * (1.5 + i * 0.2)));
-    }
-    snout(rig, light, DARK, { r: 0.36, len: 1.9, y: -0.3, z: 0.56, nose: 0.12 });
-    rig.head.add(put(ell(R * 0.3, 1, 0.8, 0.5, dark), 0, R * 0.45, R * 0.72, -0.5));
-    rig.body.add(put(ell(0.5, 1, 0.7, 0.3, dark), 0, 0.55, -0.45, -0.4));
-    rig.tail = new THREE.Group();
-    rig.tail.add(tube([[0, 0, 0], [0, -0.05, -0.5], [0, -0.35, -0.95], [0, -0.75, -1.05]], 0.18, 0.28, coat), put(ell(0.27, 1, 1.2, 1.1, dark), 0, -0.8, -1.05));
-    rig.tail.position.set(0, -0.3, -0.45);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  spot_cow_01() {
-    const { rig, look } = base('spot_cow_01', { face: { mouth: -0.46, y: 0.1, spread: 0.4 }, pawColor: '#3a3a3f' });
-    const coat = fur(look[0], 0.5);
-    const patch = fur('#2f3138', 0.6);
-    const pinkM = skin('#f5b3b0', 0.6);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.3, 1, 0.5, 0.2, coat), put(ell(0.2, 1, 0.45, 0.18, pinkM), 0, 0, 0.08));
-      put(g, s * R * 0.92, R * 0.34, -R * 0.06, 0, 0, -s * 0.15);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(spike(0.07, 0.3, skin('#f1e4c3', 0.5)), s * R * 0.4, R * 0.82, 0, 0, 0, -s * 0.35));
-      rig.head.add(put(ell(R * 0.04, 1, 1.4, 0.6, gloss(DARK)), s * R * 0.12, -R * 0.26, R * 0.98));
-    }
-    rig.head.add(put(ell(R * 0.4, 1.15, 0.8, 0.9, pinkM), 0, -R * 0.3, R * 0.58), put(ell(R * 0.3, 1, 1.1, 0.25, patch), -R * 0.4, R * 0.32, R * 0.7, 0, 0.5, 0.3));
-    rig.body.add(put(ell(0.3, 1, 1.2, 0.2, patch), 0.66, 0.3, 0.05, 0, Math.PI / 2, 0), put(ell(0.26, 1, 1.3, 0.2, patch), -0.66, -0.15, 0.1, 0, -Math.PI / 2, 0), put(ell(0.34, 1.2, 1, 0.2, patch), 0.1, 0.45, -0.66, 0.2, 0, 0.4));
-    rig.body.add(put(mesh(new THREE.TorusGeometry(0.46, 0.06, 12, 36), skin('#d94b4b', 0.5)), 0, 0.88, 0.06, Math.PI / 2 - 0.2), put(ell(0.1, 1, 1.1, 1, new THREE.MeshStandardMaterial({ color: '#ffd24a', metalness: 0.8, roughness: 0.25 })), 0, 0.7, 0.5));
-    rig.tail = tube([[0, -0.2, -0.55], [0, -0.5, -0.75], [0, -0.95, -0.75]], 0.05, 0.04, coat, 12);
-    rig.tail.add(put(ell(0.1, 1, 1.6, 1, patch), 0, -1.02, -0.75));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  pink_pig_01() {
-    const { rig, look } = base('pink_pig_01', { bodyR: 0.74, face: { mouth: -0.56, y: 0.14, spread: 0.4 }, legColor: '#f08fa1', pawColor: '#e87f94' });
-    const coat = fur(look[0], 0.3);
-    const deep = skin('#f29aab', 0.45);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      // soft ears that flop forward over the sides of the head
-      const g = new THREE.Group();
-      g.add(ell(0.36, 1, 1.1, 0.26, coat), put(ell(0.24, 1, 0.9, 0.2, deep), 0, -0.02, 0.07));
-      put(g, s * R * 0.66, R * 0.78, R * 0.1, 0.55, s * 0.5, -s * 0.85);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(ell(R * 0.09, 1, 1.5, 0.6, gloss('#9b4a5a')), s * R * 0.09, -R * 0.2, R * 1.065));
-    }
-const disc = mesh(new THREE.CylinderGeometry(R * 0.27, R * 0.29, R * 0.22, 36), deep);
-    disc.rotation.x = Math.PI / 2;
-    disc.position.set(0, -R * 0.2, R * 0.95);
-    rig.head.add(disc);
-    const curl: [number, number, number][] = [];
-    for (let i = 0; i < 16; i++) curl.push([Math.sin(i * 0.8) * (0.07 + i * 0.004), -0.15 + Math.cos(i * 0.8) * (0.07 + i * 0.004), -0.62 - i * 0.012]);
-    rig.tail = tube(curl, 0.04, 0.025, deep, 40);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  cheeky_monkey_01() {
-    const { rig, look } = base('cheeky_monkey_01', { face: { mouth: -0.5, y: 0.1, spread: 0.32 }, pawColor: '#f0d3ae' });
-    const coat = fur(look[0]);
-    const tan = fur(look[1], 0.5);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.28, 1, 1, 0.5, coat), put(ell(0.19, 1, 1, 0.4, tan), 0, 0, 0.08));
-      put(g, s * R * 0.96, R * 0.02, -R * 0.05);
-      rig.head.add(part(rig.ears, g, s));
-    }
-    rig.head.add(put(ell(R * 0.66, 1, 0.82, 0.4, tan), 0, -R * 0.08, R * 0.68), put(ell(R * 0.3, 1.15, 0.8, 0.8, tan), 0, -R * 0.34, R * 0.8), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), -R * 0.07, -R * 0.2, R * 0.97), put(ell(R * 0.045, 1, 1.4, 0.6, gloss(DARK)), R * 0.07, -R * 0.2, R * 0.97));
-    rig.head.add(put(ell(R * 0.3, 1.3, 0.55, 0.6, fur('#7d5231')), 0, R * 0.9, R * 0.18, -0.4));
-    rig.body.add(put(ell(0.5, 0.9, 0.85, 0.4, tan), 0, 0.05, 0.42));
-    rig.tail = tube([[0, -0.3, -0.5], [0, -0.6, -1.0], [0.1, -0.35, -1.45], [0.35, 0.0, -1.35], [0.4, 0.3, -1.1]], 0.09, 0.07, coat, 40);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  sleepy_koala_01() {
-    const { rig, look } = base('sleepy_koala_01', { headR: 0.9, face: { mouth: -0.52, y: 0.08, spread: 0.3, eye: 0.11 } });
-    const coat = fur(look[0]);
-    const fluff = fur('#f4f6f8', 0.8);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.4, 1, 1, 0.45, coat), put(ell(0.28, 1, 1, 0.4, fluff), 0, 0, 0.1));
-      put(g, s * R * 0.72, R * 0.58, -R * 0.02);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(ell(R * 0.24, 1, 0.9, 0.5, fluff), s * R * 0.62, -R * 0.22, R * 0.5, 0, s * 0.5));
-    }
-    rig.head.add(put(ell(R * 0.16, 1, 1.4, 0.8, gloss('#23262c')), 0, -R * 0.04, R * 0.93), put(ell(R * 0.3, 1.1, 0.8, 0.9, fur('#c9ced4', 0.5)), 0, -R * 0.3, R * 0.6));
-    rig.body.add(put(ell(0.55, 1, 0.9, 0.4, fluff), 0, 0.1, 0.4));
-    rig.tail = put(ell(0.16, 1, 1, 1, fluff), 0, -0.5, -0.62);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  lion_cub_01() {
-    const { rig, look } = base('lion_cub_01', { face: { mouth: -0.42, y: 0.1, spread: 0.36 }, pawColor: '#f7dfa8' });
-    const coat = fur(look[0]);
-    const mane = fur('#b8742a', 0.9);
-    const maneDark = fur('#8e5420', 0.9);
-    const cream = fur(look[1], 0.5);
-    const R = rig.headR;
-    rig.head.add(put(ell(R * 1.16, 1, 1.1, 0.5, mane), 0, 0, -R * 0.3));
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const t = spike(0.2, 0.36, i % 2 ? mane : maneDark, 12);
-      t.position.set(Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98, -R * 0.2);
-      t.rotation.z = a - Math.PI / 2;
-      rig.head.add(t);
-    }
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.2, 1, 1, 0.5, coat), put(ell(0.12, 1, 1, 0.4, skin('#f2b9a3', 0.7)), 0, 0, 0.06));
-      put(g, s * R * 0.58, R * 0.72, R * 0.05);
-      rig.head.add(part(rig.ears, g, s));
-      whiskers(rig, s, s * R * 0.2, -R * 0.3, R * 0.8, 0.4);
-    }
-    snout(rig, cream, '#7a4a3a', { r: 0.3, len: 1.1, y: -0.28, z: 0.62, nose: 0.1 });
-    rig.tail = tube([[0, -0.3, -0.5], [0, -0.35, -1.0], [0.05, -0.05, -1.3]], 0.1, 0.07, coat, 20);
-    rig.tail.add(put(ell(0.17, 1, 1.4, 1, maneDark), 0.05, 0.05, -1.32));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  tiger_cub_01() {
-    const { rig, look } = base('tiger_cub_01', { face: { mouth: -0.44, y: 0.1, spread: 0.36 }, pawColor: '#fff1dc' });
-    const coat = fur(look[0]);
-    const black = fur('#22201d', 0.5);
-    const cream = fur(look[1], 0.5);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.27, 1, 1, 0.5, coat), put(ell(0.16, 1, 1, 0.4, cream), 0, 0, 0.08));
-      put(g, s * R * 0.66, R * 0.68, -R * 0.04);
-      rig.head.add(part(rig.ears, g, s));
-      for (let i = 0; i < 3; i++) band(rig.head, black, [s * 1, 0.35 - i * 0.3, 0.45 - i * 0.05], R, R * 0.3, R * 0.05, s * (1.2 - i * 0.2));
-      band(rig.head, black, [s * 0.18, 0.95, 0.35], R, R * 0.26, R * 0.05, s * 0.2);
-      body_stripes(rig, black, s);
-    }
-    band(rig.head, black, [0, 0.95, 0.4], R, R * 0.3, R * 0.05);
-    snout(rig, cream, '#e8837a', { r: 0.3, len: 1.05, y: -0.27, z: 0.62, nose: 0.1 });
-    rig.tail = tube([[0, -0.3, -0.5], [0, -0.3, -1.0], [0, 0.1, -1.35]], 0.12, 0.1, coat, 20);
-    rig.tail.add(put(ell(0.12, 1, 1.4, 1, black), 0, 0.12, -1.37));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  tall_giraffe_01() {
-    const { rig, look } = base('tall_giraffe_01', { headR: 0.64, headY: 2.4, face: { mouth: -0.46, y: 0.08, spread: 0.34 }, pawColor: '#8a5a2a' });
-    const coat = fur(look[0]);
-    const patch = fur('#a8642a', 0.6);
-    const R = rig.headR;
-    rig.body.add(tube([[0, 0.45, 0.05], [0, 1.0, 0.1], [0, 1.6, 0.14]], 0.36, 0.25, coat, 20));
-    for (const [y, z, x, r] of [[0.8, 0.34, 0.14, 0.13], [1.15, 0.3, -0.1, 0.11], [1.45, 0.26, 0.08, 0.09], [0.62, 0.45, -0.2, 0.1]] as const) rig.body.add(put(ell(r, 1, 1, 0.4, patch), x, y, z, -0.1));
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.28, 1, 0.8, 0.4, coat), put(ell(0.16, 1, 0.7, 0.3, skin('#f2b9a3', 0.7)), 0, 0, 0.07));
-      put(g, s * R * 0.9, R * 0.42, -R * 0.05, 0, 0, -s * 0.9);
-      rig.head.add(part(rig.ears, g, s));
-      rig.head.add(put(mesh(new THREE.CylinderGeometry(0.05, 0.065, R * 0.62, 12), coat), s * R * 0.32, R * 0.98, 0, 0, 0, -s * 0.12), put(ell(0.1, 1, 1, 1, patch), s * R * 0.35, R * 1.3, 0));
-    }
-    rig.head.add(put(ell(R * 0.34, 1.1, 0.9, 1.1, fur('#f6dca0', 0.5)), 0, -R * 0.3, R * 0.62), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), -R * 0.1, -R * 0.14, R * 0.98), put(ell(R * 0.07, 1.4, 0.9, 0.9, gloss('#5a3a2a')), R * 0.1, -R * 0.14, R * 0.98));
-    for (const [x, y, z, r] of [[0.5, 0.3, 0.05, 0.2], [-0.45, -0.2, 0.15, 0.16], [0.2, 0.55, -0.6, 0.2]] as const) rig.body.add(put(ell(r, 1, 1.1, 0.3, patch), x > 0 ? 0.64 : -0.64, y, z, 0, x > 0 ? Math.PI / 2 : -Math.PI / 2, 0));
-    rig.tail = tube([[0, -0.2, -0.6], [0, -0.5, -0.75], [0, -0.85, -0.75]], 0.05, 0.04, coat, 12);
-    rig.tail.add(put(ell(0.1, 1, 1.5, 1, patch), 0, -0.92, -0.75));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  striped_zebra_01() {
-    const { rig, look } = base('striped_zebra_01', { face: { mouth: -0.46, y: 0.1, spread: 0.36 }, pawColor: '#2a2a30', legColor: '#f0f0f0' });
-    const coat = fur(look[0], 0.4);
-    const black = fur('#1f2026', 0.5);
-    const grey = skin('#3a3b42', 0.6);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const e = ear(rig, s, { x: 0.5, y: 0.78, w: 0.2, h: 0.46, m: coat, inner: black, tilt: 0.22 });
-      void e;
-      for (let i = 0; i < 4; i++) band(rig.head, black, [s * (0.7 + i * 0.05), 0.55 - i * 0.28, 0.55 - i * 0.05], R, R * 0.34, R * 0.05, s * 0.9);
-      band(rig.head, black, [s * 0.15, 0.95, 0.35], R, R * 0.3, R * 0.05, s * 0.2);
-      body_stripes(rig, black, s);
-    }
-    for (let i = 0; i < 5; i++) rig.head.add(put(spike(0.09, 0.26, black, 10), 0, R * (0.9 - i * 0.02), R * (0.28 - i * 0.2), -0.4 - i * 0.1));
-    rig.head.add(put(ell(R * 0.34, 1.1, 0.85, 1.05, grey), 0, -R * 0.3, R * 0.62), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), -R * 0.1, -R * 0.2, R * 0.93), put(ell(R * 0.05, 1.3, 0.9, 0.9, gloss('#111')), R * 0.1, -R * 0.2, R * 0.93));
-    rig.tail = tube([[0, -0.3, -0.5], [0, -0.55, -0.8], [0, -0.9, -0.8]], 0.06, 0.04, coat, 12);
-    rig.tail.add(put(ell(0.12, 1, 1.6, 1, black), 0, -1.0, -0.8));
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  brown_bear_01() {
-    const { rig, look } = base('brown_bear_01', { headR: 0.88, bodyR: 0.72, face: { mouth: -0.44, y: 0.08, spread: 0.36 }, pawColor: '#6b4329' });
-    const coat = fur(look[0]);
-    const tan = fur(look[1], 0.5);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const g = new THREE.Group();
-      g.add(ell(0.3, 1, 1, 0.5, coat), put(ell(0.18, 1, 1, 0.4, tan), 0, 0, 0.08));
-      put(g, s * R * 0.66, R * 0.68, -R * 0.04);
-      rig.head.add(part(rig.ears, g, s));
-    }
-    snout(rig, tan, '#1c1814', { r: 0.34, len: 1.15, y: -0.27, z: 0.6, nose: 0.12 });
-    rig.body.add(put(ell(0.55, 1, 0.9, 0.4, fur('#a87a52', 0.6)), 0, 0.1, 0.4));
-    rig.tail = ell(0.15, 1, 1, 1, coat);
-    rig.tail.position.set(0, -0.3, -0.68);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  forest_deer_01() {
-    const { rig, look } = base('forest_deer_01', { headR: 0.78, headY: 1.7, face: { mouth: -0.46, y: 0.08, spread: 0.34 }, pawColor: '#6b4329' });
-    const coat = fur(look[0]);
-    const cream = fur(look[1], 0.5);
-    const horn = skin('#6b4a30', 0.6);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      const e = ear(rig, s, { x: 0.74, y: 0.5, w: 0.26, h: 0.5, m: coat, inner: cream, tilt: 1.15, yaw: 0.2 });
-      void e;
-      rig.head.add(tube([[s * R * 0.3, R * 0.88, 0], [s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.7, R * 1.62, -R * 0.06]], 0.06, 0.04, horn, 12));
-      rig.head.add(tube([[s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.22, R * 1.5, -R * 0.02]], 0.045, 0.03, horn, 10));
-      rig.head.add(tube([[s * R * 0.58, R * 1.5, -R * 0.06], [s * R * 0.9, R * 1.52, -R * 0.06]], 0.04, 0.025, horn, 10));
-    }
-    for (const [x, y, z] of [[0.4, 0.4, 0.5], [-0.35, 0.1, 0.55], [0.3, -0.15, 0.58], [-0.5, 0.5, 0.35], [0.1, 0.65, 0.3]] as const) band(rig.body, cream, [x, y, z], 0.68, 0.1, 0.06);
-    snout(rig, cream, '#2a1c14', { r: 0.28, len: 1.4, y: -0.3, z: 0.6, nose: 0.1 });
-    rig.tail = ell(0.14, 1, 1.2, 0.8, cream);
-    rig.tail.position.set(0, -0.2, -0.68);
-    rig.body.add(rig.tail);
-    return rig;
-  },
-  wild_horse_01() {
-    const { rig, look } = base('wild_horse_01', { headR: 0.8, headY: 1.75, face: { mouth: -0.48, y: 0.12, spread: 0.36 }, pawColor: '#2a1c14', legColor: '#6a3f24' });
-    const coat = fur(look[0]);
-    const mane = fur('#2a1c14', 0.9);
-    const blaze = fur('#fff1dc', 0.5);
-    const R = rig.headR;
-    for (const s of [-1, 1]) {
-      ear(rig, s, { x: 0.46, y: 0.8, w: 0.2, h: 0.5, m: coat, inner: mane, tilt: 0.14 });
-      rig.head.add(put(ell(R * 0.05, 1, 1.4, 0.6, gloss(DARK)), s * R * 0.1, -R * 0.4, R * 1.0));
-    }
-    rig.head.add(put(ell(R * 0.36, 0.95, 1.3, 1.05, fur('#a8744c', 0.5)), 0, -R * 0.3, R * 0.66), put(ell(R * 0.09, 0.7, 1.6, 0.3, blaze), 0, R * 0.2, R * 0.93, 0.15));
-    for (let i = 0; i < 6; i++) rig.head.add(put(ell(0.2, 0.9, 1.1, 0.7, mane), 0, R * (0.82 - i * 0.2), -R * (0.15 + i * 0.1), -0.3 - i * 0.15));
-    for (let i = 0; i < 3; i++) rig.head.add(put(ell(0.17, 1, 1.4, 0.6, mane), 0, R * 0.86, R * 0.4 - i * 0.02, 0.4));
-    rig.tail = tube([[0, -0.2, -0.6], [0, -0.55, -0.85], [0, -1.0, -0.85]], 0.12, 0.2, mane, 16);
-    rig.body.add(rig.tail);
-    return rig;
-  },
+};
+
+QUAD.brown_bear_01 = () => {
+  const q = quad('brown_bear_01', { len: 0.95, girth: 1.1, bodyY: 1.0, headUp: 0.38, hs: 0.72, legR: 0.18, legColor: '#74492d', pawColor: '#4f3220', face: { mouth: -0.44, y: 0.08, spread: 0.36 }, neckR: 0.55, belly: false });
+  const { rig, look } = q;
+  const coat = fur(look[0]);
+  const tan = fur(look[1], 0.5);
+  const R = rig.headR;
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.add(ell(0.3, 1, 1, 0.5, coat), put(ell(0.18, 1, 1, 0.4, tan), 0, 0, 0.08));
+    put(g, s * R * 0.66, R * 0.68, -R * 0.04);
+    rig.head.add(part(rig.ears, g, s));
+  }
+  snout(rig, tan, '#1c1814', { r: 0.34, len: 1.25, y: -0.27, z: 0.6, nose: 0.12 });
+  rig.body.add(put(ell(0.5, 1, 0.8, 0.8, coat), 0, 0.3, q.len * 0.4));
+  tailOf(q, [[0, 0, 0], [0, 0, -0.1]], 0.15, 0.15, coat, undefined, 4);
+  return rig;
+};
+QUAD.forest_deer_01 = () => {
+  const q = quad('forest_deer_01', { len: 0.88, girth: 0.74, bodyY: 1.38, headUp: 0.82, hs: 0.56, legR: 0.085, pawColor: '#3a2a1f', face: { mouth: -0.46, y: 0.08, spread: 0.34 }, neckR: 0.3, hind: 0.9, bed: 1.4 });
+  const { rig, look } = q;
+  const coat = fur(look[0]);
+  const cream = fur(look[1], 0.5);
+  const horn = skin('#6b4a30', 0.6);
+  const R = rig.headR;
+  for (const s of [-1, 1]) {
+    ear(rig, s, { x: 0.74, y: 0.5, w: 0.26, h: 0.5, m: coat, inner: cream, tilt: 1.15, yaw: 0.2 });
+    rig.head.add(tube([[s * R * 0.3, R * 0.88, 0], [s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.7, R * 1.62, -R * 0.06]], 0.06, 0.04, horn, 12));
+    rig.head.add(tube([[s * R * 0.42, R * 1.28, -R * 0.04], [s * R * 0.22, R * 1.5, -R * 0.02]], 0.045, 0.03, horn, 10));
+    rig.head.add(tube([[s * R * 0.58, R * 1.5, -R * 0.06], [s * R * 0.9, R * 1.52, -R * 0.06]], 0.04, 0.025, horn, 10));
+  }
+  for (let i = 0; i < 12; i++) decal(rig.body, q.rad, cream, i % 2 ? 1 : -1, 0.22 - (i % 3) * 0.14, 0.7 - i * 0.12, 0.05, 0.06, 0);
+  snout(rig, cream, '#2a1c14', { r: 0.26, len: 2.2, y: -0.3, z: 0.66, nose: 0.09 });
+  tailOf(q, [[0, 0, 0], [0, -0.05, -0.1]], 0.12, 0.14, cream, undefined, 4);
+  return rig;
+};
+QUAD.wild_horse_01 = () => {
+  const q = quad('wild_horse_01', { len: 1.04, girth: 0.86, bodyY: 1.38, headUp: 0.86, hs: 0.62, legR: 0.1, pawColor: '#2a1c14', legColor: '#6a3f24', face: { mouth: -0.48, y: 0.12, spread: 0.36 }, neckR: 0.37, bed: 1.5 });
+  const { rig, look } = q;
+  const mane = fur('#2a1c14', 0.9);
+  const blaze = fur('#fff1dc', 0.5);
+  const R = rig.headR;
+  for (const s of [-1, 1]) {
+    ear(rig, s, { x: 0.46, y: 0.8, w: 0.2, h: 0.5, m: fur(look[0]), inner: mane, tilt: 0.14 });
+    rig.head.add(put(ell(R * 0.05, 1, 1.4, 0.6, gloss(DARK)), s * R * 0.1, -R * 0.4, R * 1.0));
+  }
+  snout(rig, fur('#8a5a38', 0.5), '#2a1c14', { r: 0.3, len: 2.7, y: -0.32, z: 0.66, nose: 0.08 });
+  rig.head.add(put(ell(R * 0.09, 0.7, 1.6, 0.3, blaze), 0, R * 0.2, R * 0.93, 0.15));
+  for (let i = 0; i < 3; i++) rig.head.add(put(ell(0.17, 1, 1.4, 0.6, mane), 0, R * 0.86, R * 0.4 - i * 0.02, 0.4));
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    const lock = tube([[0, 0, 0], [-0.04, -0.16, -0.1], [-0.02, -0.34, -0.16]], 0.1, 0.05, mane, 10);
+    lock.position.set(0, 0.5 + t * (q.headUp - 0.42) + 0.15, q.len * 0.3 + (q.headFwd - 0.5 - q.len * 0.3) * t - 0.02);
+    rig.body.add(lock);
+  }
+  tailOf(q, [[0, 0, 0], [0, -0.25, -0.3], [0, -0.7, -0.4], [0, -1.05, -0.38]], 0.1, 0.18, mane);
+  return rig;
 };
 
 /** A pet in its stage of life: an egg, then a smaller baby, up to the grown-up. */
 export function buildPet(petId: string, stage: Stage, items: string[]): Rig {
-  const make = SPECIES[petId] ?? SPECIES.baby_dragon_01!;
+  const make = QUAD[petId] ?? SPECIES[petId] ?? SPECIES.baby_dragon_01!;
   if (stage === 'EGG') {
     const [color] = LOOKS[petId] ?? LOOKS.baby_dragon_01!;
     const rig = base(petId).rig;
@@ -923,7 +1146,8 @@ export function buildPet(petId: string, stage: Stage, items: string[]): Rig {
     return rig;
   }
   const rig = make(stage);
-  rig.root.scale.setScalar({ EGG: 1, BABY: 0.8, TEEN: 0.9, MASTER: 1 }[stage]);
+  if (rig.yaw0 !== undefined) furShells(rig);
+  rig.root.scale.setScalar({ EGG: 1, BABY: 0.8, TEEN: 0.9, MASTER: 1 }[stage] * (rig.yaw0 === undefined ? 1 : rig.size ?? 1.04));
   dress(rig, items);
   return rig;
 }
