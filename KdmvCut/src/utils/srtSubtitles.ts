@@ -1,0 +1,2 @@
+const stamp=(seconds:number)=>{const ms=Math.max(0,Math.round(seconds*1000));return `${String(Math.floor(ms/3600000)).padStart(2,'0')}:${String(Math.floor(ms/60000)%60).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')},${String(ms%1000).padStart(3,'0')}`};
+export function generateSrtSubtitles(clips:Array<{startTime:number;duration:number;name:string}>){return clips.filter(c=>c.name.trim()).sort((a,b)=>a.startTime-b.startTime).map((c,i)=>`${i+1}\n${stamp(c.startTime)} --> ${stamp(c.startTime+c.duration)}\n${c.name}\n`).join('\n')}
